@@ -124,7 +124,7 @@
   input, select, textarea { font-size: 16px; min-height: 46px; } /* 16px stops iOS zoom on focus */
   textarea { min-height: 70px; }
   .btn { min-height: 46px; }
-  .iconbtn { min-width: 44px; min-height: 44px; font-size: 18px; }
+  .iconbtn { min-width: 44px; min-height: 44px; font-size: 18px; display: grid; place-items: center; }
   .chip { min-height: 38px; }
   .qty button { width: 44px; height: 44px; font-size: 22px; }
   .card { cursor: pointer; }
@@ -164,6 +164,7 @@
 <body>
 <header>
   <h1><img src="/aep-ohio-logo.svg" alt="AEP Ohio" class="logo" /><span>Skydio Drone Inventory</span></h1>
+  <button class="iconbtn" id="exportTopBtn" title="Export CSV" aria-label="Export CSV"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></button>
   <button class="iconbtn" id="settingsBtn" title="Settings">⚙︎</button>
 </header>
 
@@ -420,8 +421,7 @@ function render() {
   list.sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
 
   if (!items.length) {
-    $('#list').innerHTML = `<div class="empty">No equipment yet.<br>Add items one by one, or start with the Skydio starter kit (drone, batteries, dual charger, propellers, gimbal, NightSense, plus a Starlink router kit).<br><button class="btn primary" id="starterBtn">Add starter kit</button></div>`;
-    $('#starterBtn')?.addEventListener('click', addStarter);
+    $('#list').innerHTML = `<div class="empty">No equipment yet.<br>Tap <b>+</b> to add an item, or open <b>Scan</b> and scan a box label — unknown codes can be added on the spot.</div>`;
     return;
   }
   if (!list.length) { $('#list').innerHTML = `<div class="empty">Nothing matches.</div>`; return; }
@@ -740,9 +740,12 @@ async function loadActivity() {
 
 // ---------- CSV ----------
 function exportCsv() {
-  const cols = ['code', 'name', 'category', 'quantity', 'minQuantity', 'status', 'location', 'serialNumber', 'partNumber', 'chargeCycles', 'assignedTo', 'notes', 'updatedAt'];
+  // Header names match the Power Apps / SharePoint columns (no spaces).
+  const cols = [['SerialNumber', 'serialNumber'], ['PartNumber', 'partNumber'], ['ItemName', 'name'], ['Category', 'category'], ['Quantity', 'quantity'],
+    ['Status', 'status'], ['Location', 'location'], ['AssignedTo', 'assignedTo'], ['Notes', 'notes'], ['Code', 'code'],
+    ['MinQuantity', 'minQuantity'], ['ChargeCycles', 'chargeCycles'], ['UpdatedAt', 'updatedAt']];
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const csv = [cols.join(','), ...items.map((i) => cols.map((c) => q(i[c])).join(','))].join('\n');
+  const csv = '\uFEFF' + [cols.map((c) => c[0]).join(','), ...items.map((i) => cols.map((c) => q(i[c[1]])).join(','))].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   a.download = `drone-inventory-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
@@ -775,6 +778,7 @@ const setHdr = () => document.documentElement.style.setProperty('--hdr', $('head
 setHdr(); addEventListener('resize', setHdr);
 $('#addBtn').addEventListener('click', () => openItem(null, filterCat !== 'All' ? { category: filterCat } : {}));
 $('#csvBtn').addEventListener('click', exportCsv);
+$('#exportTopBtn').addEventListener('click', () => { if (!items.length) return toast('Nothing to export yet'); exportCsv(); toast(`Exported ${items.length} items`); });
 $('#labelsBtn').addEventListener('click', () => printLabels(filterCat === 'All' ? items : items.filter((i) => i.category === filterCat)));
 $('#camBtn').addEventListener('click', startCam);
 $('#manualForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#manualCode').value; $('#manualCode').value = ''; handleCode(c); });
@@ -796,7 +800,10 @@ function parseCsv(text) {
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
   const [head, ...body] = rows.filter((r) => r.some((c) => c.trim()));
-  const keys = head.map((h) => h.trim());
+  const ALIAS = { itemname: 'name', name: 'name', serialnumber: 'serialNumber', serial: 'serialNumber', partnumber: 'partNumber', pno: 'partNumber',
+    category: 'category', quantity: 'quantity', qty: 'quantity', status: 'status', location: 'location', assignedto: 'assignedTo',
+    notes: 'notes', code: 'code', barcode: 'code', minquantity: 'minQuantity', chargecycles: 'chargeCycles', updatedat: 'updatedAt' };
+  const keys = head.map((h) => ALIAS[h.trim().toLowerCase().replace(/[\s_-]/g, '')] || h.trim());
   return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? '').trim()])));
 }
 $('#importBtn').addEventListener('click', () => {

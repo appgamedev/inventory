@@ -35,27 +35,47 @@ export async function read() {
   return (await load()).data;
 }
 
-// One-time data load shipped with the code (see _seed.js). Saves a backup of
-// whatever was stored, then replaces the inventory with the seed. Runs once:
-// afterwards data.seedVersion matches and this is a no-op.
-import { SEED_VERSION, SEED_ITEMS } from './_seed.js';
-let seedChecked = false;
+// Data migrations shipped with the code (see _migrations.js). Each runs once,
+// in order, and is recorded in data.migrations. A backup of the stored data is
+// saved before any migration runs.
+//   mode 'replace' -> inventory becomes exactly `items` (activity log reset)
+//   mode 'add'     -> `items` are added; rows whose code already exists are skipped
+import { MIGRATIONS } from './_migrations.js';
+let migrationsChecked = false;
 export async function ensureSeed() {
-  if (seedChecked) return;
+  if (migrationsChecked) return;
   const { data } = await load();
-  if (data.seedVersion === SEED_VERSION) { seedChecked = true; return; }
+  const done = new Set(data.migrations || []);
+  if (data.seedVersion) done.add(data.seedVersion);
+  const pending = MIGRATIONS.filter((m) => !done.has(m.id));
+  if (!pending.length) { migrationsChecked = true; return; }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  await put(`inventory/backups/before-seed-${stamp}.json`, JSON.stringify(data), {
+  await put(`inventory/backups/before-${pending[0].id}-${stamp}.json`, JSON.stringify(data), {
     access: 'private', contentType: 'application/json', addRandomSuffix: false,
   });
   await update((d) => {
-    if (d.seedVersion === SEED_VERSION) return;
-    const now = new Date().toISOString();
-    d.items = SEED_ITEMS.map((it) => ({ id: newId(), ...it, code: it.code || newCode(), createdAt: now, updatedAt: now }));
-    d.activity = [{ id: newId(), at: now, action: 'create', itemName: `Loaded ${d.items.length} items from box labels`, delta: d.items.reduce((a, i) => a + i.quantity, 0), quantityAfter: d.items.length, by: 'Setup', note: SEED_VERSION }];
-    d.seedVersion = SEED_VERSION;
+    d.migrations ||= [];
+    if (d.seedVersion && !d.migrations.includes(d.seedVersion)) d.migrations.push(d.seedVersion);
+    for (const m of MIGRATIONS) {
+      if (d.migrations.includes(m.id)) continue;
+      const now = new Date().toISOString();
+      const make = (it) => ({ id: newId(), minQuantity: 0, status: 'Available', chargeCycles: 0, assignedTo: '', notes: '', location: '', serialNumber: '', partNumber: '', ...it, code: it.code || newCode(), createdAt: now, updatedAt: now });
+      if (m.mode === 'replace') {
+        d.items = m.items.map(make);
+        d.activity = [];
+        log(d, { action: m.items.length ? 'create' : 'delete', itemName: m.label, delta: 0, quantityAfter: d.items.length, by: 'Setup', note: m.id });
+      } else {
+        let added = 0;
+        for (const it of m.items) {
+          if (it.code && findByCode(d, it.code)) continue;
+          d.items.push(make(it)); added++;
+        }
+        log(d, { action: 'create', itemName: `${m.label} (${added} added)`, delta: added, quantityAfter: d.items.length, by: 'Setup', note: m.id });
+      }
+      d.migrations.push(m.id);
+    }
   });
-  seedChecked = true;
+  migrationsChecked = true;
 }
 
 // mutate(data) may change data in place and return a result value.
