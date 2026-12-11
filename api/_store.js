@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 const PATH = 'inventory/data.json';
 const MAX_ACTIVITY = 1000;
 
-export const CATEGORIES = ['Skydio Drone', 'Battery', 'Battery Kit', 'Charging Dock', 'Dual Charger', 'Power Adapter', 'Propeller', 'NightSense', 'Spotlight', 'Speaker', 'Module / Sensor', 'Controller', 'Case', 'Landing Mat', 'Thermal Camera', 'Starlink Router Kit', 'Starlink Mount', 'Gimbal', 'Other'];
+export const CATEGORIES = ['Skydio Drone', 'Battery', 'Battery Kit', 'Charging Dock', 'Dual Charger', 'Power Adapter', 'Propeller', 'NightSense', 'Spotlight', 'Speaker', 'Parachute', 'Module / Sensor', 'Controller', 'Case', 'Landing Mat', 'Thermal Camera', 'Starlink Router Kit', 'Starlink Mount', 'Gimbal', 'Other'];
 export const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
 
 const emptyFor = (path) => (path === PATH ? { items: [], activity: [] } : {});

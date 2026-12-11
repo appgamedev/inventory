@@ -335,7 +335,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const CATS = ['Skydio Drone', 'Battery', 'Battery Kit', 'Charging Dock', 'Dual Charger', 'Power Adapter', 'Propeller', 'NightSense', 'Spotlight', 'Speaker', 'Module / Sensor', 'Controller', 'Case', 'Landing Mat', 'Thermal Camera', 'Starlink Router Kit', 'Starlink Mount', 'Gimbal', 'Other'];
+const CATS = ['Skydio Drone', 'Battery', 'Battery Kit', 'Charging Dock', 'Dual Charger', 'Power Adapter', 'Propeller', 'NightSense', 'Spotlight', 'Speaker', 'Parachute', 'Module / Sensor', 'Controller', 'Case', 'Landing Mat', 'Thermal Camera', 'Starlink Router Kit', 'Starlink Mount', 'Gimbal', 'Other'];
 const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
 const ICONS = {
   'Battery': '<svg viewBox="0 0 24 24" fill="none" stroke="#3fcf8e" stroke-width="1.8"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M10 2h4M12 8l-2 4h4l-2 4"/></svg>',
@@ -351,6 +351,7 @@ const ICONS = {
   'Landing Mat': '<svg viewBox="0 0 24 24" fill="none" stroke="#c9d1d9" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M9 8v8M15 8v8M9 12h6"/></svg>',
   'Thermal Camera': '<svg viewBox="0 0 24 24" fill="none" stroke="#c9d1d9" stroke-width="1.8"><rect x="3" y="8" width="14" height="10" rx="2"/><circle cx="10" cy="13" r="3"/><path d="M17 11l4-2v8l-4-2"/></svg>',
   'Starlink Mount': '<svg viewBox="0 0 24 24" fill="none" stroke="#c9d1d9" stroke-width="1.8"><path d="M4 18h16M7 18l3-8h4l3 8M12 10V5"/></svg>',
+  'Parachute': '<svg viewBox="0 0 24 24" fill="none" stroke="#ff9a76" stroke-width="1.8"><path d="M3 11a9 7 0 0118 0z"/><path d="M3 11l9 9 9-9M12 11v9M7.5 11l4.5 9M16.5 11L12 20"/></svg>',
   'Spotlight': '<svg viewBox="0 0 24 24" fill="none" stroke="#ffe066" stroke-width="1.8"><path d="M4 9h7l6-4v14l-6-4H4z"/><path d="M20 9l2-1M20 15l2 1M20 12h2"/></svg>',
   'Speaker': '<svg viewBox="0 0 24 24" fill="none" stroke="#7fd1ff" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg>',
   'Starlink Router Kit': '<svg viewBox="0 0 24 24" fill="none" stroke="#9fb4ff" stroke-width="1.8"><path d="M4 10a8 8 0 0116 0z"/><path d="M12 10v7M8 21h8M12 17v4"/><path d="M17 3l2-1M19 6l2-.5"/></svg>',
@@ -432,6 +433,7 @@ const SKYDIO_PNO = {
   DR4ACCBATDOK: ['Skydio X10 Battery Charging Dock', 'Charging Dock'],
   DR4ECTR200G0400NA: ['Skydio X10 Controller', 'Controller'],
   DR4ATTNAV: ['Skydio X10 NightSense', 'NightSense'],
+  DR4ATTPCHT: ['Skydio X10 Parachute', 'Parachute'],
 };
 const pnoName = (pn = '') => SKYDIO_PNO[pn.toUpperCase()]?.[0] || null;
 function guessCategory(pn = '') {
