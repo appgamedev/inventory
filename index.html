@@ -165,12 +165,12 @@
 <header>
   <h1><img src="/aep-ohio-logo.svg" alt="AEP Ohio" class="logo" /><span>Skydio Drone Inventory</span></h1>
   <button class="iconbtn" id="exportTopBtn" title="Export CSV" aria-label="Export CSV"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg></button>
-  <button class="iconbtn" id="settingsBtn" title="Settings">⚙︎</button>
+  <button class="iconbtn" id="settingsBtn" title="Account &amp; settings" style="padding:0 10px;font-size:14px;font-weight:600">Sign in</button>
 </header>
 
 <main>
   <section class="view active" id="view-inventory">
-    <div id="keyBanner" class="banner" hidden>Viewing only — enter the API key in ⚙︎ Settings to make changes.</div>
+    <div id="keyBanner" class="banner" hidden>Viewing only — <a href="#" id="bannerSignIn" style="color:inherit;font-weight:700">sign in</a> to make changes.</div>
     <div class="stats">
       <div class="stat"><b id="sItems">–</b><span>Items</span></div>
       <div class="stat"><b id="sUnits">–</b><span>Available</span></div>
@@ -266,17 +266,54 @@
 </dialog>
 
 <dialog id="settingsDlg">
-  <form method="dialog" id="settingsForm">
-    <h2>Settings</h2>
-    <label>API key<input name="apiKey" type="password" autocomplete="off" placeholder="From Vercel → Settings → Environment Variables → API_KEY" /></label>
-    <label>Your name (recorded on scans)<input name="user" placeholder="e.g. Alex" /></label>
-    <p class="hint" style="text-align:left">Power Apps: create a custom connector with <b>Import from URL</b> → <code id="swaggerUrl"></code></p>
-    <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px">
-      <button type="button" class="btn" id="importBtn" style="width:100%;margin-bottom:8px">Import CSV…</button>
-      <input type="file" id="importInput" accept=".csv,text/csv" hidden />
-      <p class="hint" style="text-align:left;margin-top:6px">Import adds items from a CSV. Existing items are never removed.</p>
+  <form method="dialog" id="settingsForm" autocomplete="on">
+    <h2 id="acctTitle">Sign in</h2>
+
+    <div id="signedOut">
+      <div id="setupBox" hidden>
+        <p class="hint" style="text-align:left;margin:0 0 6px">No accounts yet. Create the <b>admin</b> account — you can add other people after.</p>
+        <label>Your name<input id="suName" autocomplete="name" placeholder="e.g. Henos" /></label>
+      </div>
+      <label>Email or username<input id="liEmail" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" /></label>
+      <label>Password<input id="liPass" type="password" autocomplete="current-password" /></label>
+      <button type="button" class="btn primary" id="signInBtn" style="width:100%">Sign in</button>
     </div>
-    <div class="row dlg-actions"><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></div>
+
+    <div id="signedIn" hidden>
+      <p style="margin:0">Signed in as <b id="meName"></b> <span class="badge" id="meRole"></span><br><small style="color:var(--muted)" id="meEmail"></small></p>
+      <div class="row" style="margin-top:6px"><button type="button" class="btn" id="signOutBtn">Sign out</button></div>
+
+      <details style="margin-top:10px"><summary style="cursor:pointer">Change password</summary>
+        <div style="display:grid;gap:8px;margin-top:8px">
+          <label>Current password<input id="cpOld" type="password" autocomplete="current-password" /></label>
+          <label>New password (8+ characters)<input id="cpNew" type="password" autocomplete="new-password" /></label>
+          <button type="button" class="btn" id="cpBtn">Update password</button>
+        </div>
+      </details>
+
+      <div id="adminBox" hidden style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+        <h3 style="margin:0 0 6px;font-size:15px">People</h3>
+        <div id="userList" style="display:grid;gap:6px"></div>
+        <details style="margin-top:8px"><summary style="cursor:pointer">Add a person</summary>
+          <div style="display:grid;gap:8px;margin-top:8px">
+            <label>Name<input id="auName" /></label>
+            <label>Email or username<input id="auEmail" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" /></label>
+            <label>Temporary password (8+ characters)<input id="auPass" type="password" autocomplete="new-password" /></label>
+            <label>Role<select id="auRole"><option value="user">User — can add, scan and edit items</option><option value="admin">Admin — can also manage people</option></select></label>
+            <button type="button" class="btn primary" id="auBtn">Add person</button>
+          </div>
+        </details>
+      </div>
+
+      <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px">
+        <button type="button" class="btn" id="importBtn" style="width:100%;margin-bottom:8px">Import CSV…</button>
+        <input type="file" id="importInput" accept=".csv,text/csv" hidden />
+        <p class="hint" style="text-align:left;margin-top:6px">Import adds items from a CSV. Existing items are never removed.</p>
+      </div>
+    </div>
+
+    <p class="hint" style="text-align:left">Power Apps: create a custom connector with <b>Import from URL</b> → <code id="swaggerUrl"></code></p>
+    <div class="row dlg-actions"><button value="cancel" class="btn">Close</button></div>
   </form>
 </dialog>
 
@@ -322,8 +359,10 @@ const store = {
   get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
 };
-let apiKey = store.get('inv.apiKey');
-let userName = store.get('inv.user');
+let token = store.get('inv.token');
+let me = null;          // { email, name, role } when signed in
+let userName = '';      // shown in activity log (server also records it from the token)
+let needsSetup = false;
 
 // ---------- helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -335,12 +374,12 @@ function beep() {
 async function api(path, opts = {}) {
   const r = await fetch('/api' + path, {
     ...opts,
-    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, ...(userName ? { 'x-user': userName } : {}), ...(opts.headers || {}) },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.headers || {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401) { $('#keyBanner').hidden = false; throw new Error('Changes need the API key — open ⚙︎ Settings'); }
-  if (!r.ok && r.status !== 404) throw new Error(data.error || 'Request failed');
+  if (r.status === 401 && !path.startsWith('/auth')) { setSession(null); openAccount(); throw new Error('Please sign in to make changes'); }
+  if (!r.ok && r.status !== 404 && !path.startsWith('/auth')) throw new Error(data.error || 'Request failed');
   return { status: r.status, data };
 }
 function barcodeSvg(text, height = 50) {
@@ -402,7 +441,7 @@ async function loadItems() {
   try {
     const { data } = await api('/items');
     items = Array.isArray(data) ? data : [];
-    $('#keyBanner').hidden = true;
+    $('#keyBanner').hidden = !!me;
     render();
   } catch (e) { toast(e.message); render(); }
 }
@@ -857,14 +896,10 @@ function normalizeRow(r) {
   return o;
 }
 $('#uploadBtn').addEventListener('click', () => {
-  if (!apiKey) { toast('Enter the API key in ⚙︎ Settings first'); return $('#settingsBtn').click(); }
+  if (!me) { toast('Please sign in first'); return openAccount(); }
   $('#importInput').click();
 });
-$('#importBtn').addEventListener('click', () => {
-  const key = $('#settingsForm').apiKey.value.trim();
-  if (key) { apiKey = key; store.set('inv.apiKey', apiKey); }
-  $('#importInput').click();
-});
+$('#importBtn').addEventListener('click', () => $('#importInput').click());
 $('#importInput').addEventListener('change', async (e) => {
   const file = e.target.files?.[0]; e.target.value = '';
   if (!file) return;
@@ -882,18 +917,82 @@ $('#importInput').addEventListener('change', async (e) => {
     await loadItems();
   } catch (err) { toast(err.message); }
 });
-$('#settingsBtn').addEventListener('click', () => {
-  const f = $('#settingsForm'); f.apiKey.value = apiKey; f.user.value = userName;
+// ---------- accounts ----------
+function setSession(t, user) {
+  token = t || ''; me = t ? user : null; userName = me ? me.name : '';
+  store.set('inv.token', token);
+  const b = $('#settingsBtn');
+  b.textContent = me ? (me.name || me.email).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() : 'Sign in';
+  b.title = me ? `Signed in as ${me.name}` : 'Sign in';
+  $('#keyBanner').hidden = !!me;
+}
+async function refreshSession() {
+  try {
+    const { data } = await api('/auth');
+    needsSetup = data.needsSetup;
+    setSession(data.user ? token : null, data.user);
+  } catch { /* offline: keep showing the list */ }
+}
+function renderAccount() {
+  $('#signedOut').hidden = !!me; $('#signedIn').hidden = !me;
+  $('#setupBox').hidden = !needsSetup;
+  $('#acctTitle').textContent = me ? 'Account' : needsSetup ? 'Create admin account' : 'Sign in';
+  $('#signInBtn').textContent = needsSetup ? 'Create account' : 'Sign in';
+  $('#liPass').autocomplete = needsSetup ? 'new-password' : 'current-password';
   $('#swaggerUrl').textContent = location.origin + '/api/swagger';
-  $('#settingsDlg').showModal();
+  if (me) {
+    $('#meName').textContent = me.name; $('#meEmail').textContent = me.email; $('#meRole').textContent = me.role;
+    $('#adminBox').hidden = me.role !== 'admin';
+    if (me.role === 'admin') loadUsers();
+  }
+}
+function openAccount() { renderAccount(); if (!$('#settingsDlg').open) $('#settingsDlg').showModal(); }
+async function loadUsers() {
+  try {
+    const { data } = await api('/auth', { method: 'POST', body: { action: 'list' } });
+    if (!Array.isArray(data)) throw new Error(data.error || 'Could not load people');
+    $('#userList').innerHTML = data.map((u) => `<div style="display:flex;align-items:center;gap:8px;background:var(--panel2);border-radius:10px;padding:8px 10px">
+      <div style="flex:1;min-width:0"><b>${esc(u.name)}</b> <span class="badge">${esc(u.role)}</span><br><small style="color:var(--muted)">${esc(u.email)}</small></div>
+      ${u.email === me.email ? '<small style="color:var(--muted)">you</small>' : `<button type="button" class="btn danger" data-rm="${esc(u.email)}" style="min-height:36px;padding:6px 10px">Remove</button>`}
+    </div>`).join('');
+  } catch (e) { toast(e.message); }
+}
+$('#userList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  if (!confirm(`Remove ${b.dataset.rm}? They will no longer be able to make changes.`)) return;
+  const { status, data } = await api('/auth', { method: 'POST', body: { action: 'remove', email: b.dataset.rm } });
+  toast(status < 400 ? 'Removed' : data.error); loadUsers();
 });
-$('#settingsDlg').addEventListener('close', () => {
-  if ($('#settingsDlg').returnValue !== 'save') return;
-  const f = $('#settingsForm'); apiKey = f.apiKey.value.trim(); userName = f.user.value.trim();
-  store.set('inv.apiKey', apiKey); store.set('inv.user', userName); loadItems();
+$('#signInBtn').addEventListener('click', async () => {
+  const email = $('#liEmail').value.trim(), password = $('#liPass').value;
+  if (!email || !password) return toast('Enter your email/username and password');
+  const body = needsSetup ? { action: 'setup', name: $('#suName').value.trim(), email, password } : { action: 'login', email, password };
+  const { status, data } = await api('/auth', { method: 'POST', body });
+  if (status >= 400) return toast(data.error || 'Sign-in failed');
+  needsSetup = false; $('#liPass').value = '';
+  setSession(data.token, data.user); renderAccount();
+  toast(`Welcome, ${data.user.name}`); $('#settingsDlg').close(); loadItems();
 });
+$('#liPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#signInBtn').click(); } });
+$('#signOutBtn').addEventListener('click', () => { setSession(null); renderAccount(); toast('Signed out'); });
+$('#cpBtn').addEventListener('click', async () => {
+  const { status, data } = await api('/auth', { method: 'POST', body: { action: 'password', password: $('#cpOld').value, newPassword: $('#cpNew').value } });
+  if (status >= 400) return toast(data.error);
+  $('#cpOld').value = $('#cpNew').value = ''; setSession(data.token, data.user); toast('Password updated');
+});
+$('#auBtn').addEventListener('click', async () => {
+  const body = { action: 'add', name: $('#auName').value.trim(), email: $('#auEmail').value.trim(), password: $('#auPass').value, role: $('#auRole').value };
+  const { status, data } = await api('/auth', { method: 'POST', body });
+  if (status >= 400) return toast(data.error);
+  $('#auName').value = $('#auEmail').value = $('#auPass').value = '';
+  toast(`Added ${data.user.name} — share their username and temporary password with them`); loadUsers();
+});
+$('#settingsBtn').addEventListener('click', openAccount);
+$('#bannerSignIn').addEventListener('click', (e) => { e.preventDefault(); openAccount(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); else loadItems(); });
 
+setSession(token, null);
+refreshSession().then(() => { if (needsSetup) openAccount(); });
 loadItems();
 </script>
 </body>

@@ -17,7 +17,7 @@ Static `index.html` + Vercel serverless functions in `/api`. Data is stored as a
 | Name | Purpose |
 |---|---|
 | `BLOB_READ_WRITE_TOKEN` | Added automatically when the Blob store is connected to the project |
-| `API_KEY` | Required in the `x-api-key` header for changes (POST/PUT/PATCH/DELETE). Viewing (GET) is open. Enter it once in the app under ⚙︎ Settings |
+| `API_KEY` | For integrations (Power Apps custom connector) — send it in the `x-api-key` header. Also used to sign login tokens. |
 
 ## REST API
 All endpoints accept/return JSON and require the `x-api-key` header.
@@ -43,3 +43,10 @@ All endpoints accept/return JSON and require the `x-api-key` header.
    - Barcode scanner control `OnScan`: `Set(varItem, DroneInventory.Scan({code: BarcodeReader1.Value, action: "out", quantity: 1, by: User().FullName}).item)`
 
 Item categories: Skydio Drone, Battery, Dual Charger, Power Adapter, Propeller, Gimbal, NightSense, Spotlight, Speaker, Starlink Router Kit, Controller, Other.
+
+## Accounts
+- Viewing is open. Making changes needs a signed-in user (or the API key, for Power Apps).
+- The first person to open the app creates the **admin** account (name, email or username, password).
+- Admins add and remove people under the account button (top right). New people sign in with the temporary password and can change it there.
+- Passwords are stored as scrypt hashes in a private Blob file (`inventory/users.json`). Changing a password signs out that person's other devices; removing a person blocks them immediately.
+- API: `GET /api/auth`, `POST /api/auth` with `action` = `setup` | `login` | `password` | `list` | `add` | `remove`. Signed-in requests send `Authorization: Bearer <token>`.

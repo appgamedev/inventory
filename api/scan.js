@@ -5,7 +5,7 @@
 import { read, update, guard, fail, log, findByCode, actor, STATUSES } from './_store.js';
 
 export default async function handler(req, res) {
-  if (!guard(req, res)) return;
+  if (!(await guard(req, res))) return;
   if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   try {
     const body = req.method === 'GET' ? req.query : req.body || {};

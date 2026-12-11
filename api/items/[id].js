@@ -5,7 +5,7 @@
 import { read, update, clean, guard, fail, log, findByCode, actor } from '../_store.js';
 
 export default async function handler(req, res) {
-  if (!guard(req, res)) return;
+  if (!(await guard(req, res))) return;
   const id = String(req.query.id || '');
   try {
     if (req.method === 'GET') {

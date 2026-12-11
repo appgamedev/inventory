@@ -3,7 +3,7 @@
 import { read, update, clean, guard, fail, newId, newCode, log, findByCode, actor, ensureSeed } from '../_store.js';
 
 export default async function handler(req, res) {
-  if (!guard(req, res)) return;
+  if (!(await guard(req, res))) return;
   try {
     if (req.method === 'GET') {
       await ensureSeed();

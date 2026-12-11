@@ -10,29 +10,30 @@ const MAX_ACTIVITY = 1000;
 export const CATEGORIES = ['Spotlight', 'Speaker', 'Propeller', 'Power Adapter', 'Dual Charger', 'NightSense', 'Battery', 'Skydio Drone', 'Gimbal', 'Starlink Router Kit', 'Controller', 'Other'];
 export const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
 
-async function load() {
+const emptyFor = (path) => (path === PATH ? { items: [], activity: [] } : {});
+
+async function load(path = PATH) {
   // The ETag used for conditional writes must come from the Blob API (head),
   // not from the HTTP download headers, which use a different format.
   // head() runs first: if the blob changes in between, the write's ifMatch
   // fails and update() simply retries.
   let meta, res;
   try {
-    meta = await head(PATH);
-    res = await get(PATH, { access: 'private', useCache: false });
+    meta = await head(path);
+    res = await get(path, { access: 'private', useCache: false });
   } catch (e) {
-    if (e instanceof BlobNotFoundError) return { data: { items: [], activity: [] }, etag: null };
+    if (e instanceof BlobNotFoundError) return { data: emptyFor(path), etag: null };
     throw e;
   }
-  if (!meta || !res || res.statusCode !== 200) return { data: { items: [], activity: [] }, etag: null };
+  if (!meta || !res || res.statusCode !== 200) return { data: emptyFor(path), etag: null };
   const text = await new Response(res.stream).text();
   const data = JSON.parse(text || '{}');
-  data.items ||= [];
-  data.activity ||= [];
+  if (path === PATH) { data.items ||= []; data.activity ||= []; }
   return { data, etag: meta.etag };
 }
 
-export async function read() {
-  return (await load()).data;
+export async function read(path = PATH) {
+  return (await load(path)).data;
 }
 
 // Data migrations shipped with the code (see _migrations.js). Each runs once,
@@ -79,13 +80,13 @@ export async function ensureSeed() {
 }
 
 // mutate(data) may change data in place and return a result value.
-export async function update(mutate) {
+export async function update(mutate, path = PATH) {
   for (let attempt = 0; attempt < 6; attempt++) {
-    const { data, etag } = await load();
+    const { data, etag } = await load(path);
     const result = await mutate(data);
-    if (data.activity.length > MAX_ACTIVITY) data.activity = data.activity.slice(0, MAX_ACTIVITY);
+    if (data.activity && data.activity.length > MAX_ACTIVITY) data.activity = data.activity.slice(0, MAX_ACTIVITY);
     try {
-      await put(PATH, JSON.stringify(data), {
+      await put(path, JSON.stringify(data), {
         access: 'private',
         contentType: 'application/json',
         addRandomSuffix: false,
@@ -172,27 +173,70 @@ export function findByCode(data, code) {
 export function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key, Authorization');
   res.setHeader('Cache-Control', 'no-store');
 }
 
-// If API_KEY is set in the environment, every request must send it in the
-// x-api-key header (or ?key=). Returns true when the request may proceed.
-export function guard(req, res) {
-  cors(res);
-  if (req.method === 'OPTIONS') {
-    res.status(204).end();
-    return false;
-  }
+// --- Accounts & sign-in -----------------------------------------------------
+// Users live in a separate private blob. Passwords are stored as scrypt hashes.
+// A signed-in browser holds a token "payload.signature" (HMAC-SHA256, 30 days).
+export const USERS_PATH = 'inventory/users.json';
+const secret = () => process.env.SESSION_SECRET || process.env.API_KEY || 'dev-secret';
+
+export function hashPassword(pw) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(pw), salt, 64).toString('hex');
+  return `scrypt$${salt}$${hash}`;
+}
+export function checkPassword(pw, stored) {
+  const [, salt, hash] = String(stored || '').split('$');
+  if (!salt || !hash) return false;
+  const a = crypto.scryptSync(String(pw), salt, 64);
+  const b = Buffer.from(hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+export function makeToken(user) {
+  const payload = Buffer.from(JSON.stringify({ e: user.email, n: user.name, r: user.role, v: user.tokenVersion || 0, x: Date.now() + 30 * 864e5 })).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+function readToken(token) {
+  const [payload, sig] = String(token || '').split('.');
+  if (!payload || !sig) return null;
+  const good = crypto.createHmac('sha256', secret()).update(payload).digest('base64url');
+  if (sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  try {
+    const t = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    return t.x > Date.now() ? t : null;
+  } catch { return null; }
+}
+export async function userFromRequest(req) {
+  const m = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+  const t = m && readToken(m[1]);
+  if (!t) return null;
+  const users = (await read(USERS_PATH)).users || [];
+  const u = users.find((x) => x.email === t.e);
+  if (!u || (u.tokenVersion || 0) !== t.v) return null; // removed or password changed
+  return { email: u.email, name: u.name, role: u.role };
+}
+function apiKeyOk(req) {
   const expected = process.env.API_KEY;
-  if (!expected) return true;
-  // Viewing is open; only changes (POST/PUT/PATCH/DELETE) need the key.
-  if (req.method === 'GET' || req.method === 'HEAD') return true;
-  const given = req.headers['x-api-key'] || req.query?.key || '';
-  const a = Buffer.from(String(given));
+  if (!expected) return false;
+  const a = Buffer.from(String(req.headers['x-api-key'] || req.query?.key || ''));
   const b = Buffer.from(expected);
-  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
-  res.status(401).json({ error: 'Missing or invalid API key (send it in the x-api-key header)' });
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Viewing (GET) is open. Changes need a signed-in user (Authorization: Bearer)
+// or, for integrations such as Power Apps, the x-api-key header.
+// Returns true when the request may proceed; sets req.user when signed in.
+export async function guard(req, res) {
+  cors(res);
+  if (req.method === 'OPTIONS') { res.status(204).end(); return false; }
+  req.user = await userFromRequest(req).catch(() => null);
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  if (req.user || apiKeyOk(req)) return true;
+  res.status(401).json({ error: 'Please sign in to make changes' });
   return false;
 }
 
@@ -202,5 +246,6 @@ export function fail(res, e) {
 }
 
 export function actor(req, body) {
+  if (req.user) return req.user.name || req.user.email;
   return str(body?.by || req.headers['x-user'] || '', 80) || null;
 }
