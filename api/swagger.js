@@ -19,6 +19,7 @@ export default function handler(req, res) {
       status: { type: 'string', enum: STATUSES, 'x-ms-summary': 'Status' },
       serialNumber: { type: 'string', 'x-ms-summary': 'Serial number' },
       partNumber: { type: 'string', 'x-ms-summary': 'Part number (PNO)' },
+      deviceSerial: { type: 'string', 'x-ms-summary': 'Device serial (inside box)' },
       chargeCycles: { type: 'integer', 'x-ms-summary': 'Charge cycles' },
       assignedTo: { type: 'string', 'x-ms-summary': 'Assigned to' },
       notes: { type: 'string', 'x-ms-summary': 'Notes' },

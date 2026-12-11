@@ -140,6 +140,7 @@ export function clean(body, { partial = false } = {}) {
   if (!partial || has('status')) out.status = STATUSES.includes(body.status) ? body.status : 'Available';
   if (!partial || has('serialNumber')) out.serialNumber = str(body.serialNumber, 120);
   if (!partial || has('partNumber')) out.partNumber = str(body.partNumber, 120);
+  if (!partial || has('deviceSerial')) out.deviceSerial = str(body.deviceSerial, 120);
   if (!partial || has('chargeCycles')) out.chargeCycles = Math.max(0, Math.round(num(body.chargeCycles, 0)));
   if (!partial || has('assignedTo')) out.assignedTo = str(body.assignedTo, 120);
   if (!partial || has('notes')) out.notes = str(body.notes, 2000);
@@ -167,6 +168,7 @@ export function findByCode(data, code) {
   return (
     data.items.find((i) => hit(i.code)) ||
     data.items.find((i) => hit(i.serialNumber)) ||
+    data.items.find((i) => hit(i.deviceSerial)) ||
     null
   );
 }

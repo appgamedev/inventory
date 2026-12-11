@@ -252,13 +252,16 @@
       <label>Low-stock alert at<input name="minQuantity" type="number" min="0" value="0" inputmode="numeric" /></label>
     </div>
     <div class="grid2">
-      <label>Serial number<input name="serialNumber" autocapitalize="characters" autocorrect="off" spellcheck="false" /></label>
+      <label>Box serial #<input name="serialNumber" autocapitalize="characters" autocorrect="off" spellcheck="false" /></label>
       <label>Part number (PNO)<input name="partNumber" placeholder="e.g. DR4ACCBAT" autocapitalize="characters" autocorrect="off" spellcheck="false" /></label>
     </div>
     <div class="grid2">
       <label>Location<input name="location" placeholder="Gahanna Office Storage Closet" /></label>
       <label>Assigned to<input name="assignedTo" /></label>
     </div>
+    <label>Device serial # <small style="color:var(--muted)">(on the item inside the box — add when opened)</small>
+      <div class="with-btn"><input name="deviceSerial" placeholder="Not recorded yet" autocapitalize="characters" autocorrect="off" spellcheck="false" /><button type="button" class="btn" id="scanDeviceSerial" aria-label="Scan device serial">📷</button></div>
+    </label>
     <label id="cyclesLbl">Charge cycles<input name="chargeCycles" type="number" min="0" value="0" inputmode="numeric" /></label>
     <label>Notes<textarea name="notes" rows="2"></textarea></label>
     <div id="qrPreview"></div>
@@ -487,7 +490,7 @@ function render() {
   let list = items.slice();
   if (filterCat !== 'All') list = list.filter((i) => i.category === filterCat);
   if (filterStatus !== 'All') list = list.filter((i) => i.status === filterStatus);
-  if (q) list = list.filter((i) => [i.name, i.code, i.serialNumber, i.partNumber, i.location, i.notes, i.assignedTo, i.category].some((f) => (f || '').toLowerCase().includes(q)));
+  if (q) list = list.filter((i) => [i.name, i.code, i.serialNumber, i.deviceSerial, i.partNumber, i.location, i.notes, i.assignedTo, i.category].some((f) => (f || '').toLowerCase().includes(q)));
   list.sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
   const filtered = filterCat !== 'All' || filterStatus !== 'All' || q;
   $('#filterInfo').innerHTML = filtered ? `Showing ${list.length} of ${items.length} · <a href="#" id="clearFilters" style="color:var(--accent)">Clear filters</a>` : '';
@@ -508,6 +511,7 @@ function render() {
           <span class="badge ${esc(i.status)}">${esc(i.status)}</span>
           ${low ? '<span class="badge lowtag">Low stock</span>' : ''}
           <span>${esc(i.code)}</span>
+          ${i.deviceSerial ? `<span title="Device serial">🔧 ${esc(i.deviceSerial)}</span>` : ''}
           ${i.location ? `<span>📍 ${esc(i.location)}</span>` : ''}
           ${i.category === 'Battery' && i.chargeCycles ? `<span>⟳ ${i.chargeCycles} cycles</span>` : ''}
           ${i.assignedTo ? `<span>👤 ${esc(i.assignedTo)}</span>` : ''}
@@ -783,21 +787,32 @@ function showResult(item, flash = '') {
 
 // scan into the item form (fills barcode, serial and part number at once)
 let fieldCam = null;
+let fieldMode = 'box'; // 'box' = box label fills barcode/serial/PNO; 'device' = only the device serial field
+function fillDevice(c) {
+  const v = c.serial || c.primary;
+  form.deviceSerial.value = v;
+  const dup = items.find((i) => i.id !== editing?.id && [i.code, i.serialNumber, i.deviceSerial].includes(v));
+  toast(dup ? `Warning: ${v} is already on ${dup.name}` : `Device serial ${v}`);
+}
 function fillForm(c) {
+  if (fieldMode === 'device') return fillDevice(c);
   form.code.value = c.primary;
   if (c.serial) form.serialNumber.value = c.serial;
   if (c.partNumber) form.partNumber.value = c.partNumber;
   const cat = guessCategory(c.partNumber || '');
   if (cat && !form.name.value) { form.category.value = cat; form.name.value = pnoName(c.partNumber) || 'Skydio ' + cat; toggleCycles(); }
 }
-$('#scanIntoField').addEventListener('click', async () => {
+async function openFieldCam(mode) {
+  fieldMode = mode;
   const cd = $('#camDlg'); cd.showModal();
   fieldCam ||= new Cam($('#fieldReader'), (c) => { beep(); fillForm(c); cd.close(); });
   try { await fieldCam.start(); } catch (e) { toast('Camera unavailable: ' + (e.message || e)); cd.close(); }
-});
+}
+$('#scanIntoField').addEventListener('click', () => openFieldCam('box'));
+$('#scanDeviceSerial').addEventListener('click', () => openFieldCam('device'));
 $('#camDlg').addEventListener('close', () => fieldCam?.stop());
 $('#fieldPhotoBtn').addEventListener('click', () => { photoTarget = 'field'; $('#photoInput').click(); });
-$('#formPhotoBtn').addEventListener('click', () => { photoTarget = 'form'; $('#photoInput').click(); });
+$('#formPhotoBtn').addEventListener('click', () => { fieldMode = 'box'; photoTarget = 'form'; $('#photoInput').click(); });
 let photoTarget = 'main';
 $('#photoBtn').addEventListener('click', () => { photoTarget = 'main'; stopCam(); $('#photoInput').click(); });
 $('#photoInput').addEventListener('change', async (e) => {
@@ -831,7 +846,7 @@ async function loadActivity() {
 // ---------- CSV ----------
 function exportCsv() {
   // Header names match the Power Apps / SharePoint columns (no spaces).
-  const cols = [['SerialNumber', 'serialNumber'], ['PartNumber', 'partNumber'], ['ItemName', 'name'], ['Category', 'category'], ['Quantity', 'quantity'],
+  const cols = [['SerialNumber', 'serialNumber'], ['DeviceSerial', 'deviceSerial'], ['PartNumber', 'partNumber'], ['ItemName', 'name'], ['Category', 'category'], ['Quantity', 'quantity'],
     ['Status', 'status'], ['Location', 'location'], ['AssignedTo', 'assignedTo'], ['Notes', 'notes'], ['Code', 'code'],
     ['MinQuantity', 'minQuantity'], ['ChargeCycles', 'chargeCycles'], ['UpdatedAt', 'updatedAt']];
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -876,7 +891,7 @@ function exportMsList() {
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = items.map((i) => [i.serialNumber || i.code, i.status, 'Skydio', (i.name || '').replace(/^Skydio /, ''), i.category,
     i.serialNumber || '', i.assignedTo || '', i.status === 'Damaged' ? 'Poor' : 'New',
-    [i.partNumber ? 'PNO ' + i.partNumber : '', i.location, i.notes].filter(Boolean).join(' - ')]);
+    [i.partNumber ? 'PNO ' + i.partNumber : '', i.deviceSerial ? 'Device S/N ' + i.deviceSerial : '', i.location, i.notes].filter(Boolean).join(' - ')]);
   const csv = '\uFEFF' + [cols.join(','), ...rows.map((r) => r.map(q).join(','))].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -911,7 +926,7 @@ function parseCsv(text) {
     notes: 'notes', code: 'code', barcode: 'code', minquantity: 'minQuantity', chargecycles: 'chargeCycles', updatedat: 'updatedAt',
     // Microsoft Lists "Asset manager" columns and other common spreadsheet headers
     assettag: 'code', model: 'model', manufacturer: 'manufacturer', assettype: 'category', type: 'category', currentowner: 'assignedTo',
-    owner: 'assignedTo', serialno: 'serialNumber', sn: 'serialNumber', description: 'name', item: 'name', product: 'name', partno: 'partNumber' };
+    owner: 'assignedTo', serialno: 'serialNumber', sn: 'serialNumber', description: 'name', item: 'name', product: 'name', partno: 'partNumber', deviceserial: 'deviceSerial', deviceserialnumber: 'deviceSerial', devicesn: 'deviceSerial', unitserial: 'deviceSerial' };
   const keys = head.map((h) => ALIAS[h.trim().toLowerCase().replace(/[\s_-]/g, '')] || h.trim());
   return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? '').trim()])));
 }
