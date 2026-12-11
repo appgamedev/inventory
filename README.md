@@ -3,7 +3,7 @@
 Inventory tracker for AEP Ohio's Skydio drone equipment — drones, batteries, dual chargers, propellers, gimbals, NightSense modules and Starlink router kits — with a built-in barcode/QR scanner and a REST API ready for Microsoft Power Apps.
 
 ## Features
-- **Scanner**: phone/laptop camera tuned for 1D barcodes (Code 128, Code 39, EAN/UPC, ITF, Codabar). Reads Skydio box labels — the (S) serial and (1P) part-number barcodes; data-identifier prefixes are handled automatically or any USB/Bluetooth handheld scanner. Modes: look up, check out −1, check in +1. Unknown codes can be added on the spot.
+- **Scanner**: phone/laptop camera tuned for 1D barcodes (Code 128, Code 39, EAN/UPC, ITF, Codabar). Reads Skydio box labels — the (S) serial and (1P) part-number barcodes; data-identifier prefixes are handled automatically. Any USB/Bluetooth handheld scanner also works. Modes: look up, check out −1, check in +1. Unknown codes can be added on the spot.
 - **Inventory**: categories, quantities, low-stock alerts, status (Available, In Use, Charging, Maintenance, Damaged, Retired), location, serial number, battery charge cycles, assigned person.
 - **Barcode labels**: every item gets a code (auto-generated `DRN-XXXXXX` if you don't scan one); print Code 128 labels per item or in bulk.
 - **Activity log** of every check-in/out and edit, and **CSV export**.
