@@ -410,7 +410,7 @@ function render() {
   const q = $('#search').value.trim().toLowerCase();
   const counts = Object.fromEntries(CATS.map((c) => [c, 0]));
   items.forEach((i) => (counts[i.category] = (counts[i.category] || 0) + 1));
-  $('#catChips').innerHTML = ['All', ...CATS]
+  $('#catChips').innerHTML = ['All', ...CATS.filter((c) => counts[c] || c === filterCat)]
     .map((c) => `<button class="chip ${c === filterCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}${c !== 'All' ? ` · ${counts[c] || 0}` : ''}</button>`).join('');
 
   $('#sItems').textContent = items.length;
