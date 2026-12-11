@@ -12,7 +12,7 @@
 <title>AEP Ohio · Skydio Drone Inventory</title>
 <link rel="manifest" href="/manifest.json" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/iife/reader/index.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <style>
   :root {
@@ -78,9 +78,17 @@
   .empty .btn { margin-top: 12px; }
 
   #reader { width: 100%; max-width: 520px; margin: 0 auto; border-radius: var(--radius); overflow: hidden; background: #000; min-height: 260px; }
-  #reader video { object-fit: cover; }
-  #qr-shaded-region { border-color: rgba(0,0,0,.55) !important; }
-  #reader { position: relative; } #reader::after { content: ''; position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; pointer-events: none; }
+  .cam { position: relative; }
+  .cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cam .guide { position: absolute; left: 5%; right: 5%; top: 28%; bottom: 28%; border: 2px solid rgba(255,255,255,.85); border-radius: 10px;
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
+  .cam .guide::after { content: ''; position: absolute; left: 4%; right: 4%; top: 50%; height: 2px; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; animation: pulse 1.2s ease-in-out infinite; }
+  .cam.hit .guide { border-color: var(--ok); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .cam .camctl { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; gap: 8px; align-items: center; }
+  .cam .camctl button { background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; min-width: 44px; min-height: 40px; padding: 0 12px; }
+  .cam .camctl input[type=range] { flex: 1; min-height: 0; padding: 0; background: none; border: 0; accent-color: var(--accent2); }
+  .cam .camstatus { position: absolute; top: 8px; left: 8px; right: 8px; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; pointer-events: none; }
   .scanbox { max-width: 520px; margin: 0 auto; }
   .manual { display: flex; gap: 8px; margin-top: 12px; }
   .hint { color: var(--muted); font-size: 13px; text-align: center; margin: 10px 0; }
@@ -189,11 +197,13 @@
       <button class="chip" data-mode="in">Check in +1</button>
     </div>
     <div class="scanbox">
-      <div id="reader"></div>
+      <div id="reader" class="cam"></div>
       <div class="row" style="max-width:520px;margin:10px auto 0">
         <button class="btn primary" id="camBtn">Start camera</button>
+        <button class="btn" id="photoBtn">📷 Photo</button>
       </div>
-      <p class="hint">Hold the barcode flat and fill the red line. Works with box labels (part number or serial). A USB / Bluetooth handheld scanner works too — scan into the box below.</p>
+      <input type="file" id="photoInput" accept="image/*" capture="environment" hidden />
+      <p class="hint">Point at the box label. It reads both barcodes and picks the <b>SERIAL</b> automatically. Hard to read? Tap <b>📷 Photo</b>. USB / Bluetooth handheld scanners work in the box below.</p>
       <form class="manual" id="manualForm">
         <input id="manualCode" placeholder="Type or scan code…" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" />
         <button class="btn primary">Go</button>
@@ -261,8 +271,8 @@
 
 <dialog id="camDlg">
   <form method="dialog" style="padding:14px">
-    <div id="fieldReader" style="width:100%;min-height:240px;background:#000;border-radius:12px;overflow:hidden"></div>
-    <div class="row"><button class="btn">Close</button></div>
+    <div id="fieldReader" class="cam" style="width:100%;aspect-ratio:3/4;max-height:70dvh;background:#000;border-radius:12px;overflow:hidden"></div>
+    <div class="row"><button type="button" class="btn" id="fieldPhotoBtn">📷 Photo</button><button class="btn">Close</button></div>
   </form>
 </dialog>
 
@@ -326,13 +336,21 @@ function barcodeSvg(text, height = 50) {
     return svg.outerHTML;
   } catch { return `<span>${esc(text)}</span>`; }
 }
-// Box labels use data identifiers: (1P) part number, (S) serial. Strip them.
+// Skydio box labels carry two Code 128 barcodes: PNO (e.g. DR4ACCBAT) and
+// SERIAL (e.g. S2090090A67G9556). Sort whatever was read into those roles.
+const isSerial = (t) => /^S\d[0-9A-Z]{8,}$/i.test(t);
+const looksLikePno = (t) => /^[A-Z]{2}\d[A-Z0-9]{3,}$/i.test(t) && !isSerial(t);
+function classify(texts) {
+  const all = [...new Set(texts.map((t) => String(t).trim()).filter(Boolean))];
+  let serial = all.find((t) => /^1?S/i.test(t) && isSerial(t.replace(/^1?S(?=S)/i, ''))) || null;
+  if (serial) serial = serial.replace(/^1?S(?=S\d)/i, '');
+  let partNumber = all.find((t) => t !== serial && /^1P/i.test(t))?.slice(2) || all.find((t) => t !== serial && looksLikePno(t)) || null;
+  const primary = serial || all.find((t) => t !== partNumber) || partNumber || all[0] || '';
+  return { primary, serial, partNumber, all };
+}
 function parseScan(raw) {
-  const code = raw.trim();
-  if (/^1P/i.test(code)) return { code, partNumber: code.slice(2) };
-  if (/^SS/i.test(code)) return { code, serialNumber: code.slice(1) };
-  if (/^S[0-9A-Z]{8,}$/i.test(code)) return { code, serialNumber: code };
-  return { code };
+  const c = classify([raw]);
+  return { code: c.primary, ...(c.serial ? { serialNumber: c.serial } : {}), ...(c.partNumber ? { partNumber: c.partNumber } : {}) };
 }
 function guessCategory(pn = '') {
   const p = pn.toUpperCase();
@@ -467,42 +485,130 @@ function printLabels(list) {
   w.document.close();
 }
 
-// ---------- scanner ----------
-let scanner = null, scanning = false, mode = 'lookup', scanPending = null, lastCode = '', lastAt = 0;
+// ---------- scanner (ZXing C++ compiled to WebAssembly) ----------
+const ZX_FORMATS = ['Code128', 'Code39', 'Code93', 'EAN13', 'EAN8', 'UPCA', 'UPCE', 'ITF', 'Codabar'];
+let zxPrepared = false;
+function zx() {
+  if (!window.ZXingWASM) throw new Error('Scanner library failed to load — check your connection');
+  if (!zxPrepared) {
+    ZXingWASM.prepareZXingModule({
+      overrides: { locateFile: (p, prefix) => p.endsWith('.wasm') ? 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/reader/' + p : prefix + p },
+      fireImmediately: true,
+    });
+    zxPrepared = true;
+  }
+  return ZXingWASM;
+}
+async function decode(input, extra = {}) {
+  const res = await zx().readBarcodes(input, { formats: ZX_FORMATS, tryHarder: true, tryRotate: true, tryInvert: false, maxNumberOfSymbols: 6, ...extra });
+  return res.filter((r) => r.isValid && r.text).map((r) => r.text);
+}
 
-const BARCODE_FORMATS = () => {
-  const F = Html5QrcodeSupportedFormats;
-  return [F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR];
-};
-const makeScanner = (el) => new Html5Qrcode(el, { formatsToSupport: BARCODE_FORMATS(), experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
-const camConfig = {
-  fps: 15,
-  qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.94, 520)), height: Math.floor(Math.min(h * 0.4, 130)) }),
-  videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] },
-};
+class Cam {
+  constructor(host, onResult) { this.host = host; this.onResult = onResult; this.running = false; }
+  async start() {
+    if (this.running) return;
+    zx();
+    this.host.innerHTML = `<video playsinline muted autoplay></video><div class="guide"></div><div class="camstatus">Starting camera…</div>
+      <div class="camctl"><button type="button" data-torch hidden>🔦</button><input type="range" data-zoom hidden /></div>`;
+    this.video = this.host.querySelector('video');
+    this.status = this.host.querySelector('.camstatus');
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+    this.video.srcObject = this.stream;
+    await this.video.play().catch(() => {});
+    this.track = this.stream.getVideoTracks()[0];
+    const caps = this.track.getCapabilities?.() || {};
+    try { if (caps.focusMode?.includes('continuous')) await this.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch {}
+    const torchBtn = this.host.querySelector('[data-torch]');
+    if (caps.torch) {
+      torchBtn.hidden = false; let on = false;
+      torchBtn.onclick = async () => { on = !on; try { await this.track.applyConstraints({ advanced: [{ torch: on }] }); } catch {} };
+    }
+    const zoom = this.host.querySelector('[data-zoom]');
+    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+      Object.assign(zoom, { min: caps.zoom.min, max: Math.min(caps.zoom.max, 6), step: caps.zoom.step || 0.1, value: Math.min(caps.zoom.min * 1.5, caps.zoom.max) });
+      zoom.hidden = false;
+      const apply = () => this.track.applyConstraints({ advanced: [{ zoom: Number(zoom.value) }] }).catch(() => {});
+      zoom.oninput = apply; apply();
+    }
+    this.canvas = document.createElement('canvas');
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+    this.running = true; this.pnoSince = 0;
+    this.status.textContent = 'Point at the barcode';
+    this.loop();
+  }
+  async loop() {
+    while (this.running) {
+      const v = this.video;
+      if (v.readyState >= 2 && v.videoWidth) {
+        // Decode the middle band of the frame (where the guide box is), at full resolution.
+        const vw = v.videoWidth, vh = v.videoHeight;
+        const sy = Math.floor(vh * 0.15), sh = Math.floor(vh * 0.7);
+        const scale = Math.min(1, 1920 / vw);
+        this.canvas.width = Math.floor(vw * scale); this.canvas.height = Math.floor(sh * scale);
+        this.ctx.drawImage(v, 0, sy, vw, sh, 0, 0, this.canvas.width, this.canvas.height);
+        try {
+          const texts = await decode(this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height), { tryRotate: false });
+          if (texts.length && this.running) {
+            const c = classify(texts);
+            // Only a part-number barcode in view? Give the serial a moment to show up.
+            if (!c.serial && c.partNumber && c.primary === c.partNumber) {
+              this.pnoSince ||= Date.now();
+              this.status.textContent = 'Part number found — aim at the SERIAL barcode';
+              if (Date.now() - this.pnoSince < 1500) { await new Promise((r) => setTimeout(r, 60)); continue; }
+            }
+            this.pnoSince = 0;
+            this.host.classList.add('hit'); setTimeout(() => this.host.classList.remove('hit'), 400);
+            this.onResult(c);
+          }
+        } catch (e) { this.status.textContent = e.message; }
+      }
+      await new Promise((r) => setTimeout(r, 60));
+    }
+  }
+  stop() {
+    this.running = false;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    if (this.host) this.host.innerHTML = '';
+  }
+}
+
+async function decodePhoto(file) {
+  toast('Reading photo…');
+  const texts = await decode(file, { tryDownscale: true });
+  if (!texts.length) { toast('No barcode found — try again closer, flat and in focus'); return null; }
+  beep();
+  return classify(texts);
+}
+
+let mainCam = null, scanning = false, mode = 'lookup', scanPending = null, lastCode = '', lastAt = 0, lastScan = null;
 async function startCam() {
-  if (!window.Html5Qrcode) return toast('Scanner library failed to load');
   if (scanning) return stopCam();
-  scanner ||= makeScanner('reader');
+  mainCam ||= new Cam($('#reader'), onDecode);
   try {
-    await scanner.start({ facingMode: 'environment' }, camConfig, onDecode);
+    await mainCam.start();
     scanning = true; $('#camBtn').textContent = 'Stop camera';
-  } catch (e) { toast('Camera unavailable: ' + (e.message || e)); }
+  } catch (e) { mainCam.stop(); toast('Camera unavailable: ' + (e.message || e)); }
 }
 async function stopCam() {
-  if (scanner && scanning) { try { await scanner.stop(); } catch {} }
+  mainCam?.stop();
   scanning = false; $('#camBtn').textContent = 'Start camera';
 }
-function onDecode(text) {
+function onDecode(c) {
   const now = Date.now();
-  if (text === lastCode && now - lastAt < 2500) return; // debounce repeats
-  lastCode = text; lastAt = now; beep();
+  if (c.primary === lastCode && now - lastAt < 2500) return; // debounce repeats
+  lastCode = c.primary; lastAt = now; beep();
   if (mode === 'lookup') stopCam();
-  handleCode(text);
+  handleCode(c.primary, c);
 }
 
-async function handleCode(code) {
+async function handleCode(code, scan) {
   code = code.trim(); if (!code) return;
+  lastScan = scan || classify([code]);
   $('#scanResult').innerHTML = `<div class="result">Looking up <b>${esc(code)}</b>…</div>`;
   try {
     const body = mode === 'lookup' ? { code } : { code, action: mode, quantity: 1, by: userName };
@@ -515,13 +621,16 @@ async function handleCode(code) {
 
 function showUnknown(code) {
   setTimeout(revealResult, 0);
-  $('#scanResult').innerHTML = `<div class="result"><h3>New code</h3><div style="color:var(--muted)">${esc(code)} isn't in the inventory yet.${/^1P/i.test(code) ? ' This is the <b>part number</b> barcode — scan the <b>serial</b> barcode instead to track each unit separately.' : ''}</div>
+  $('#scanResult').innerHTML = `<div class="result"><h3>New code</h3><div style="color:var(--muted)">${esc(code)} isn't in the inventory yet.${looksLikePno(code) ? ' This looks like the <b>part number (PNO)</b> barcode — scan the <b>SERIAL</b> barcode to track each unit.' : ''}</div>
     <div class="row"><button class="btn primary" id="addScanned">Add as new item</button></div></div>`;
   $('#addScanned').onclick = () => {
     scanPending = code;
-    const ps = parseScan(code);
-    const cat = guessCategory(ps.partNumber || code);
-    openItem(null, { ...ps, ...(cat ? { category: cat, name: 'Skydio ' + cat } : {}) });
+    const c = lastScan && lastScan.primary === code ? lastScan : classify([code]);
+    const preset = { code: c.primary };
+    if (c.serial) preset.serialNumber = c.serial;
+    if (c.partNumber) preset.partNumber = c.partNumber;
+    const cat = guessCategory(c.partNumber || code);
+    openItem(null, { ...preset, ...(cat ? { category: cat, name: 'Skydio ' + cat } : {}) });
   };
 }
 
@@ -559,18 +668,34 @@ function showResult(item, flash = '') {
   $('#scanNext').onclick = () => { $('#scanResult').innerHTML = ''; startCam(); };
 }
 
-// scan into the code field of the item form
-let fieldScanner = null;
+// scan into the item form (fills barcode, serial and part number at once)
+let fieldCam = null;
+function fillForm(c) {
+  form.code.value = c.primary;
+  if (c.serial) form.serialNumber.value = c.serial;
+  if (c.partNumber) form.partNumber.value = c.partNumber;
+  const cat = guessCategory(c.partNumber || '');
+  if (cat && !form.name.value) { form.category.value = cat; form.name.value = 'Skydio ' + cat; toggleCycles(); }
+}
 $('#scanIntoField').addEventListener('click', async () => {
   const cd = $('#camDlg'); cd.showModal();
-  fieldScanner ||= makeScanner('fieldReader');
-  try {
-    await fieldScanner.start({ facingMode: 'environment' }, camConfig, async (t) => {
-      beep(); const ps = parseScan(t); form.code.value = ps.code; if (ps.partNumber) form.partNumber.value = ps.partNumber; if (ps.serialNumber) form.serialNumber.value = ps.serialNumber; try { await fieldScanner.stop(); } catch {} cd.close();
-    });
-  } catch (e) { toast('Camera unavailable'); cd.close(); }
+  fieldCam ||= new Cam($('#fieldReader'), (c) => { beep(); fillForm(c); cd.close(); });
+  try { await fieldCam.start(); } catch (e) { toast('Camera unavailable: ' + (e.message || e)); cd.close(); }
 });
-$('#camDlg').addEventListener('close', async () => { try { if (fieldScanner?.isScanning) await fieldScanner.stop(); } catch {} });
+$('#camDlg').addEventListener('close', () => fieldCam?.stop());
+$('#fieldPhotoBtn').addEventListener('click', () => { photoTarget = 'field'; $('#photoInput').click(); });
+let photoTarget = 'main';
+$('#photoBtn').addEventListener('click', () => { photoTarget = 'main'; stopCam(); $('#photoInput').click(); });
+$('#photoInput').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const c = await decodePhoto(file);
+    if (!c) return;
+    if (photoTarget === 'field') { fillForm(c); $('#camDlg').close(); }
+    else handleCode(c.primary, c);
+  } catch (err) { toast(err.message); }
+});
 
 // ---------- activity ----------
 async function loadActivity() {
