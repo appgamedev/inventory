@@ -1,0 +1,141 @@
+// Shared data layer: the whole inventory lives in one private JSON blob.
+// Writes use ETag-based optimistic concurrency (ifMatch) with retries, so two
+// people scanning at the same time don't overwrite each other.
+import { get, put, BlobPreconditionFailedError, BlobNotFoundError } from '@vercel/blob';
+import crypto from 'node:crypto';
+
+const PATH = 'inventory/data.json';
+const MAX_ACTIVITY = 1000;
+
+export const CATEGORIES = ['Skydio Drone', 'Battery', 'Dual Charger', 'Propeller', 'Gimbal', 'NightSense', 'Starlink Router Kit', 'Controller', 'Other'];
+export const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
+
+async function load() {
+  let res;
+  try {
+    res = await get(PATH, { access: 'private', useCache: false });
+  } catch (e) {
+    if (e instanceof BlobNotFoundError) return { data: { items: [], activity: [] }, etag: null };
+    throw e;
+  }
+  if (!res || res.statusCode !== 200) return { data: { items: [], activity: [] }, etag: null };
+  const text = await new Response(res.stream).text();
+  const data = JSON.parse(text || '{}');
+  data.items ||= [];
+  data.activity ||= [];
+  return { data, etag: res.blob.etag };
+}
+
+export async function read() {
+  return (await load()).data;
+}
+
+// mutate(data) may change data in place and return a result value.
+export async function update(mutate) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const { data, etag } = await load();
+    const result = await mutate(data);
+    if (data.activity.length > MAX_ACTIVITY) data.activity = data.activity.slice(0, MAX_ACTIVITY);
+    try {
+      await put(PATH, JSON.stringify(data), {
+        access: 'private',
+        contentType: 'application/json',
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        cacheControlMaxAge: 60,
+        ...(etag ? { ifMatch: etag } : {}),
+      });
+      return result;
+    } catch (e) {
+      if (e instanceof BlobPreconditionFailedError) {
+        await new Promise((r) => setTimeout(r, 50 + Math.random() * 150 * (attempt + 1)));
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error('Too many concurrent updates, please retry');
+}
+
+export function newId() {
+  return crypto.randomUUID();
+}
+
+export function newCode() {
+  return 'DRN-' + crypto.randomBytes(3).toString('hex').toUpperCase();
+}
+
+export function log(data, entry) {
+  data.activity.unshift({ id: newId(), at: new Date().toISOString(), ...entry });
+}
+
+const num = (v, d = 0) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : d;
+};
+const str = (v, max = 500) => (v == null ? '' : String(v).trim().slice(0, max));
+
+// Accepts a partial payload and returns sanitized fields only for keys present.
+export function clean(body, { partial = false } = {}) {
+  const out = {};
+  const has = (k) => body && Object.prototype.hasOwnProperty.call(body, k);
+  if (!partial || has('name')) out.name = str(body.name, 120);
+  if (!partial || has('code')) out.code = str(body.code, 120);
+  if (!partial || has('category')) out.category = CATEGORIES.includes(body.category) ? body.category : 'Other';
+  if (!partial || has('quantity')) out.quantity = Math.max(0, Math.round(num(body.quantity, 0)));
+  if (!partial || has('minQuantity')) out.minQuantity = Math.max(0, Math.round(num(body.minQuantity, 0)));
+  if (!partial || has('location')) out.location = str(body.location, 120);
+  if (!partial || has('status')) out.status = STATUSES.includes(body.status) ? body.status : 'Available';
+  if (!partial || has('serialNumber')) out.serialNumber = str(body.serialNumber, 120);
+  if (!partial || has('chargeCycles')) out.chargeCycles = Math.max(0, Math.round(num(body.chargeCycles, 0)));
+  if (!partial || has('assignedTo')) out.assignedTo = str(body.assignedTo, 120);
+  if (!partial || has('notes')) out.notes = str(body.notes, 2000);
+  return out;
+}
+
+export function findByCode(data, code) {
+  const c = str(code).toLowerCase();
+  if (!c) return null;
+  return (
+    data.items.find((i) => (i.code || '').toLowerCase() === c) ||
+    data.items.find((i) => (i.serialNumber || '').toLowerCase() === c) ||
+    data.items.find((i) => i.id === code) ||
+    null
+  );
+}
+
+// --- HTTP helpers -----------------------------------------------------------
+
+export function cors(res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-api-key');
+  res.setHeader('Cache-Control', 'no-store');
+}
+
+// If API_KEY is set in the environment, every request must send it in the
+// x-api-key header (or ?key=). Returns true when the request may proceed.
+export function guard(req, res) {
+  cors(res);
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return false;
+  }
+  const expected = process.env.API_KEY;
+  if (!expected) return true;
+  const given = req.headers['x-api-key'] || req.query?.key || '';
+  const a = Buffer.from(String(given));
+  const b = Buffer.from(expected);
+  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+  res.status(401).json({ error: 'Missing or invalid API key (send it in the x-api-key header)' });
+  return false;
+}
+
+export function fail(res, e) {
+  console.error(e);
+  res.status(500).json({ error: e.message || 'Server error' });
+}
+
+export function actor(req, body) {
+  return str(body?.by || req.headers['x-user'] || '', 80) || null;
+}

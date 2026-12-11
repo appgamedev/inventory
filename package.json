@@ -1,0 +1,11 @@
+{
+  "name": "drone-inventory",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Drone equipment inventory tracker with barcode/QR scanner and REST API for Power Apps",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
+}

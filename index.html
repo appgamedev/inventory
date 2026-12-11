@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0d1117" />
+<title>Drone Inventory</title>
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --panel2: #1c2430; --line: #2a3442;
+    --text: #e6edf3; --muted: #8b98a8; --accent: #3fb6ff; --accent2: #1f8fd6;
+    --ok: #3fcf8e; --warn: #f5b74a; --bad: #ff6b6b; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  header { position: sticky; top: 0; z-index: 10; background: rgba(13,17,23,.92);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; }
+  header h1 svg { width: 22px; height: 22px; }
+  .iconbtn { background: none; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; cursor: pointer; color: var(--muted); }
+  main { max-width: 900px; margin: 0 auto; padding: 14px 14px 110px; }
+  nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; display: flex;
+    background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  nav.tabs button { flex: 1; background: none; border: 0; padding: 10px 0 12px; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; cursor: pointer; }
+  nav.tabs button svg { width: 24px; height: 24px; }
+  nav.tabs button.active { color: var(--accent); }
+  nav.tabs button.scan-tab svg { width: 30px; height: 30px; }
+  .view { display: none; } .view.active { display: block; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+  .stat b { display: block; font-size: 20px; } .stat span { color: var(--muted); font-size: 12px; }
+  .stat.low b { color: var(--warn); }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 10px; }
+  .toolbar input { flex: 1; }
+  input, select, textarea { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; width: 100%; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent2); border-color: transparent; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
+  .chip { white-space: nowrap; background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer; color: var(--muted); font-size: 13px; }
+  .chip.active { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+  .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; cursor: pointer; white-space: nowrap; }
+  .btn.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; font-weight: 600; }
+  .btn.ok { background: #1d6b4b; border-color: #1d6b4b; color: #fff; font-weight: 600; }
+  .btn.warn { background: #7a5413; border-color: #7a5413; color: #fff; font-weight: 600; }
+  .btn.danger { color: var(--bad); }
+  .btn:disabled { opacity: .5; }
+
+  .list { display: grid; gap: 8px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px;
+    display: grid; grid-template-columns: 42px 1fr auto; gap: 12px; align-items: center; }
+  .card.low { border-color: #6b5220; }
+  .cat-ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--panel2); }
+  .cat-ico svg { width: 24px; height: 24px; }
+  .card .name { font-weight: 600; cursor: pointer; }
+  .card .meta { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); }
+  .badge.Available { color: var(--ok); border-color: #1f5a41; } .badge.In\ Use { color: var(--accent); border-color: #1d4a68; }
+  .badge.Charging { color: var(--warn); border-color: #6b5220; } .badge.Maintenance, .badge.Damaged { color: var(--bad); border-color: #6b2a2a; }
+  .badge.Retired { color: var(--muted); } .badge.lowtag { color: var(--warn); border-color: #6b5220; }
+  .qty { display: flex; align-items: center; gap: 6px; }
+  .qty button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; font-size: 18px; }
+  .qty b { min-width: 30px; text-align: center; font-size: 18px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+  .empty .btn { margin-top: 12px; }
+
+  #reader { width: 100%; max-width: 520px; margin: 0 auto; border-radius: var(--radius); overflow: hidden; background: #000; min-height: 260px; }
+  #reader video { object-fit: cover; }
+  .scanbox { max-width: 520px; margin: 0 auto; }
+  .manual { display: flex; gap: 8px; margin-top: 12px; }
+  .hint { color: var(--muted); font-size: 13px; text-align: center; margin: 10px 0; }
+  .modeRow { display: flex; gap: 6px; margin: 0 auto 12px; max-width: 520px; }
+  .modeRow .chip { flex: 1; text-align: center; }
+  .result { margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+  .result h3 { margin: 0 0 4px; } .result .big { font-size: 34px; font-weight: 700; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; } .row > * { flex: 1; }
+
+  .act { padding: 10px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: baseline; }
+  .act .d { font-weight: 700; min-width: 44px; text-align: right; }
+  .act .d.pos { color: var(--ok); } .act .d.neg { color: var(--bad); }
+  .act small { color: var(--muted); }
+
+  dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text);
+    width: min(560px, 94vw); padding: 0; max-height: 92vh; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog form { padding: 18px; display: grid; gap: 10px; }
+  dialog h2 { margin: 0 0 4px; font-size: 18px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  .with-btn { display: flex; gap: 6px; } .with-btn input { flex: 1; }
+  .qrprev { display: flex; gap: 12px; align-items: center; background: #fff; color: #000; border-radius: 10px; padding: 8px; }
+  .qrprev svg { width: 84px; height: 84px; }
+  .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #222c38; border: 1px solid var(--line);
+    padding: 10px 16px; border-radius: 12px; z-index: 50; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+  .toast.show { opacity: 1; }
+  .banner { background: #3a2a10; border: 1px solid #6b5220; color: #ffd89a; padding: 10px 12px; border-radius: 12px; margin-bottom: 12px; font-size: 13.5px; }
+  @media (max-width: 560px) { .stats { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><svg viewBox="0 0 24 24" fill="none" stroke="#3fb6ff" stroke-width="1.8"><circle cx="5" cy="5" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg>Drone Inventory</h1>
+  <button class="iconbtn" id="settingsBtn" title="Settings">⚙︎</button>
+</header>
+
+<main>
+  <section class="view active" id="view-inventory">
+    <div id="keyBanner" class="banner" hidden>Enter the API key in ⚙︎ Settings to load the inventory.</div>
+    <div class="stats">
+      <div class="stat"><b id="sItems">–</b><span>Items</span></div>
+      <div class="stat"><b id="sUnits">–</b><span>Total units</span></div>
+      <div class="stat low"><b id="sLow">–</b><span>Low stock</span></div>
+      <div class="stat"><b id="sOut">–</b><span>In use / out</span></div>
+    </div>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search name, code, serial, location…" />
+      <button class="btn primary" id="addBtn">+ Add</button>
+    </div>
+    <div class="chips" id="catChips"></div>
+    <div class="list" id="list"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="csvBtn">Export CSV</button>
+      <button class="btn" id="labelsBtn">Print QR labels</button>
+    </div>
+  </section>
+
+  <section class="view" id="view-scan">
+    <div class="modeRow" id="modeRow">
+      <button class="chip active" data-mode="lookup">Look up</button>
+      <button class="chip" data-mode="out">Check out −1</button>
+      <button class="chip" data-mode="in">Check in +1</button>
+    </div>
+    <div class="scanbox">
+      <div id="reader"></div>
+      <div class="row" style="max-width:520px;margin:10px auto 0">
+        <button class="btn primary" id="camBtn">Start camera</button>
+      </div>
+      <p class="hint">Scan a barcode or QR label. A USB / Bluetooth handheld scanner works too — just scan into the box below.</p>
+      <form class="manual" id="manualForm">
+        <input id="manualCode" placeholder="Type or scan code…" autocomplete="off" />
+        <button class="btn primary">Go</button>
+      </form>
+      <div id="scanResult"></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-activity">
+    <div class="toolbar"><button class="btn" id="refreshAct" style="margin-left:auto">Refresh</button></div>
+    <div id="activity" style="background:var(--panel);border:1px solid var(--line);border-radius:var(--radius)"></div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-view="inventory" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg>Inventory</button>
+  <button data-view="scan" class="scan-tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3"/><path d="M7 12h10"/></svg>Scan</button>
+  <button data-view="activity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>Activity</button>
+</nav>
+
+<dialog id="itemDlg">
+  <form method="dialog" id="itemForm">
+    <h2 id="itemTitle">Add item</h2>
+    <label>Name<input name="name" required placeholder="e.g. TB65 Intelligent Battery #1" /></label>
+    <div class="grid2">
+      <label>Category<select name="category" id="catSelect"></select></label>
+      <label>Status<select name="status" id="statusSelect"></select></label>
+    </div>
+    <label>Barcode / QR code
+      <div class="with-btn"><input name="code" placeholder="Leave blank to auto-generate" /><button type="button" class="btn" id="scanIntoField">Scan</button></div>
+    </label>
+    <div class="grid2">
+      <label>Quantity<input name="quantity" type="number" min="0" value="1" inputmode="numeric" /></label>
+      <label>Low-stock alert at<input name="minQuantity" type="number" min="0" value="0" inputmode="numeric" /></label>
+    </div>
+    <div class="grid2">
+      <label>Location<input name="location" placeholder="Case A / Shelf 2" /></label>
+      <label>Serial number<input name="serialNumber" /></label>
+    </div>
+    <div class="grid2">
+      <label id="cyclesLbl">Charge cycles<input name="chargeCycles" type="number" min="0" value="0" inputmode="numeric" /></label>
+      <label>Assigned to<input name="assignedTo" /></label>
+    </div>
+    <label>Notes<textarea name="notes" rows="2"></textarea></label>
+    <div id="qrPreview"></div>
+    <div class="row">
+      <button type="button" class="btn danger" id="delBtn" hidden>Delete</button>
+      <button type="button" class="btn" id="labelBtn" hidden>Print label</button>
+      <button value="cancel" class="btn" formnovalidate>Cancel</button>
+      <button value="save" class="btn primary" id="saveBtn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settingsDlg">
+  <form method="dialog" id="settingsForm">
+    <h2>Settings</h2>
+    <label>API key<input name="apiKey" type="password" autocomplete="off" placeholder="From Vercel → Settings → Environment Variables → API_KEY" /></label>
+    <label>Your name (recorded on scans)<input name="user" placeholder="e.g. Alex" /></label>
+    <p class="hint" style="text-align:left">Power Apps: create a custom connector with <b>Import from URL</b> → <code id="swaggerUrl"></code></p>
+    <div class="row"><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="camDlg">
+  <form method="dialog" style="padding:14px">
+    <div id="fieldReader" style="width:100%;min-height:240px;background:#000;border-radius:12px;overflow:hidden"></div>
+    <div class="row"><button class="btn">Close</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const CATS = ['Skydio Drone', 'Battery', 'Dual Charger', 'Propeller', 'Gimbal', 'NightSense', 'Starlink Router Kit', 'Controller', 'Other'];
+const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
+const ICONS = {
+  'Battery': '<svg viewBox="0 0 24 24" fill="none" stroke="#3fcf8e" stroke-width="1.8"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M10 2h4M12 8l-2 4h4l-2 4"/></svg>',
+  'Dual Charger': '<svg viewBox="0 0 24 24" fill="none" stroke="#f5b74a" stroke-width="1.8"><rect x="3" y="7" width="18" height="11" rx="2"/><path d="M8 7V4M16 7V4M7 12h3M14 12h3"/></svg>',
+  'Propeller': '<svg viewBox="0 0 24 24" fill="none" stroke="#3fb6ff" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><path d="M12 10C10 4 6 3 4 5s1 5 6 6M12 14c2 6 6 7 8 5s-1-5-6-6"/></svg>',
+  'NightSense': '<svg viewBox="0 0 24 24" fill="none" stroke="#b18cff" stroke-width="1.8"><path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/><circle cx="15" cy="9" r="1"/></svg>',
+  'Gimbal': '<svg viewBox="0 0 24 24" fill="none" stroke="#5ee0d0" stroke-width="1.8"><path d="M12 3v4M8 7h8v4"/><circle cx="12" cy="15" r="4"/><circle cx="12" cy="15" r="1.5"/></svg>',
+  'Starlink Router Kit': '<svg viewBox="0 0 24 24" fill="none" stroke="#9fb4ff" stroke-width="1.8"><path d="M4 10a8 8 0 0116 0z"/><path d="M12 10v7M8 21h8M12 17v4"/><path d="M17 3l2-1M19 6l2-.5"/></svg>',
+  'Skydio Drone': '<svg viewBox="0 0 24 24" fill="none" stroke="#e6edf3" stroke-width="1.8"><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg>',
+  'Controller': '<svg viewBox="0 0 24 24" fill="none" stroke="#ff9a76" stroke-width="1.8"><rect x="3" y="8" width="18" height="10" rx="3"/><circle cx="8" cy="13" r="1.5"/><circle cx="16" cy="13" r="1.5"/><path d="M7 8V4M17 8V4"/></svg>',
+  'Other': '<svg viewBox="0 0 24 24" fill="none" stroke="#8b98a8" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6"/></svg>',
+};
+const STARTER = [
+  { name: 'Skydio Drone', category: 'Skydio Drone', minQuantity: 1 },
+  { name: 'Flight Battery', category: 'Battery', minQuantity: 4 },
+  { name: 'Dual Battery Charger', category: 'Dual Charger', minQuantity: 1 },
+  { name: 'Propeller Set', category: 'Propeller', minQuantity: 4 },
+  { name: 'Gimbal', category: 'Gimbal', minQuantity: 1 },
+  { name: 'NightSense Module', category: 'NightSense', minQuantity: 1 },
+  { name: 'Starlink Router Kit', category: 'Starlink Router Kit', minQuantity: 1 },
+];
+
+// ---------- settings (localStorage can throw in some contexts) ----------
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+let apiKey = store.get('inv.apiKey');
+let userName = store.get('inv.user');
+
+// ---------- helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
+function beep() {
+  try { navigator.vibrate?.(80); const a = new (window.AudioContext || window.webkitAudioContext)(); const o = a.createOscillator(); o.frequency.value = 1200; o.connect(a.destination); o.start(); o.stop(a.currentTime + .08); } catch {}
+}
+async function api(path, opts = {}) {
+  const r = await fetch('/api' + path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, ...(userName ? { 'x-user': userName } : {}), ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { $('#keyBanner').hidden = false; throw new Error('API key required — open Settings'); }
+  if (!r.ok && r.status !== 404) throw new Error(data.error || 'Request failed');
+  return { status: r.status, data };
+}
+function qrSvg(text, cell = 4) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true });
+}
+
+// ---------- state ----------
+let items = [];
+let filterCat = 'All';
+
+async function loadItems() {
+  try {
+    const { data } = await api('/items');
+    items = Array.isArray(data) ? data : [];
+    $('#keyBanner').hidden = true;
+    render();
+  } catch (e) { toast(e.message); render(); }
+}
+
+function render() {
+  const q = $('#search').value.trim().toLowerCase();
+  const counts = Object.fromEntries(CATS.map((c) => [c, 0]));
+  items.forEach((i) => (counts[i.category] = (counts[i.category] || 0) + 1));
+  $('#catChips').innerHTML = ['All', ...CATS].filter((c) => c === 'All' || counts[c] || STARTER.some((s) => s.category === c))
+    .map((c) => `<button class="chip ${c === filterCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}${c !== 'All' ? ` · ${counts[c] || 0}` : ''}</button>`).join('');
+
+  $('#sItems').textContent = items.length;
+  $('#sUnits').textContent = items.reduce((a, i) => a + (i.quantity || 0), 0);
+  $('#sLow').textContent = items.filter((i) => i.minQuantity > 0 && i.quantity <= i.minQuantity).length;
+  $('#sOut').textContent = items.filter((i) => i.status === 'In Use').length;
+
+  let list = items.slice();
+  if (filterCat !== 'All') list = list.filter((i) => i.category === filterCat);
+  if (q) list = list.filter((i) => [i.name, i.code, i.serialNumber, i.location, i.notes, i.assignedTo, i.category].some((f) => (f || '').toLowerCase().includes(q)));
+  list.sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
+
+  if (!items.length) {
+    $('#list').innerHTML = `<div class="empty">No equipment yet.<br>Add items one by one, or start with the drone starter kit (Skydio drone, batteries, dual charger, propellers, gimbal, NightSense, Starlink router kit).<br><button class="btn primary" id="starterBtn">Add starter kit</button></div>`;
+    $('#starterBtn')?.addEventListener('click', addStarter);
+    return;
+  }
+  if (!list.length) { $('#list').innerHTML = `<div class="empty">Nothing matches.</div>`; return; }
+  $('#list').innerHTML = list.map((i) => {
+    const low = i.minQuantity > 0 && i.quantity <= i.minQuantity;
+    return `<div class="card ${low ? 'low' : ''}" data-id="${i.id}">
+      <div class="cat-ico">${ICONS[i.category] || ICONS.Other}</div>
+      <div>
+        <div class="name" data-edit="${i.id}">${esc(i.name)}</div>
+        <div class="meta">
+          <span class="badge ${esc(i.status)}">${esc(i.status)}</span>
+          ${low ? '<span class="badge lowtag">Low stock</span>' : ''}
+          <span>${esc(i.code)}</span>
+          ${i.location ? `<span>📍 ${esc(i.location)}</span>` : ''}
+          ${i.category === 'Battery' && i.chargeCycles ? `<span>⟳ ${i.chargeCycles} cycles</span>` : ''}
+          ${i.assignedTo ? `<span>👤 ${esc(i.assignedTo)}</span>` : ''}
+        </div>
+      </div>
+      <div class="qty"><button data-adj="-1" aria-label="Remove one">−</button><b>${i.quantity}</b><button data-adj="1" aria-label="Add one">+</button></div>
+    </div>`;
+  }).join('');
+}
+
+async function addStarter() {
+  for (const s of STARTER) await api('/items', { method: 'POST', body: { ...s, quantity: 0, status: 'Available' } }).catch((e) => toast(e.message));
+  toast('Starter kit added — set your quantities'); loadItems();
+}
+
+async function adjust(id, delta) {
+  const it = items.find((i) => i.id === id); if (!it) return;
+  if (delta < 0 && it.quantity === 0) return;
+  it.quantity += delta; render();
+  try {
+    const { data } = await api('/scan', { method: 'POST', body: { code: it.code, action: delta > 0 ? 'in' : 'out', quantity: Math.abs(delta), by: userName } });
+    Object.assign(it, data.item); render();
+  } catch (e) { toast(e.message); loadItems(); }
+}
+
+// ---------- item dialog ----------
+const dlg = $('#itemDlg'), form = $('#itemForm');
+$('#catSelect').innerHTML = CATS.map((c) => `<option>${c}</option>`).join('');
+$('#statusSelect').innerHTML = STATUSES.map((c) => `<option>${c}</option>`).join('');
+let editing = null;
+
+function openItem(item, preset = {}) {
+  editing = item || null;
+  form.reset();
+  const v = { category: 'Skydio Drone', status: 'Available', quantity: 1, minQuantity: 0, chargeCycles: 0, ...preset, ...(item || {}) };
+  for (const el of form.elements) if (el.name && v[el.name] != null) el.value = v[el.name];
+  $('#itemTitle').textContent = item ? 'Edit item' : 'Add item';
+  $('#delBtn').hidden = !item; $('#labelBtn').hidden = !item;
+  $('#qrPreview').innerHTML = item ? `<div class="qrprev">${qrSvg(item.code)}<div><b>${esc(item.name)}</b><br>${esc(item.code)}</div></div>` : '';
+  toggleCycles();
+  dlg.showModal();
+}
+function toggleCycles() { $('#cyclesLbl').style.display = form.category.value === 'Battery' ? '' : 'none'; }
+form.category.addEventListener('change', toggleCycles);
+
+dlg.addEventListener('close', async () => {
+  if (dlg.returnValue !== 'save') return;
+  const body = Object.fromEntries(new FormData(form));
+  body.by = userName;
+  try {
+    const r = editing ? await api('/items/' + editing.id, { method: 'PATCH', body }) : await api('/items', { method: 'POST', body });
+    if (r.status >= 400) throw new Error(r.data.error || 'Save failed');
+    toast(editing ? 'Saved' : 'Added ' + r.data.name);
+    await loadItems();
+    if (scanPending && !editing) { showResult(r.data); scanPending = null; }
+  } catch (e) { toast(e.message); }
+});
+$('#delBtn').addEventListener('click', async () => {
+  if (!editing || !confirm(`Delete "${editing.name}"? This can't be undone.`)) return;
+  await api('/items/' + editing.id, { method: 'DELETE' }).catch((e) => toast(e.message));
+  dlg.close(); toast('Deleted'); loadItems();
+});
+$('#labelBtn').addEventListener('click', () => editing && printLabels([editing]));
+
+function printLabels(list) {
+  if (!list.length) return toast('No items to print');
+  const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print labels');
+  w.document.write(`<!DOCTYPE html><title>Labels</title><style>
+    body{font-family:system-ui;margin:10mm} .g{display:grid;grid-template-columns:repeat(auto-fill,52mm);gap:4mm}
+    .l{border:1px dashed #999;padding:3mm;display:flex;gap:3mm;align-items:center;break-inside:avoid}
+    .l svg{width:22mm;height:22mm;flex:none} .l b{font-size:10pt;display:block} .l span{font:9pt monospace}
+    @media print{.l{border-color:#ddd}}</style>
+    <div class="g">${list.map((i) => `<div class="l">${qrSvg(i.code)}<div><b>${esc(i.name)}</b><span>${esc(i.code)}</span></div></div>`).join('')}</div>
+    <script>setTimeout(()=>print(),300)<\/script>`);
+  w.document.close();
+}
+
+// ---------- scanner ----------
+let scanner = null, scanning = false, mode = 'lookup', scanPending = null, lastCode = '', lastAt = 0;
+
+async function startCam() {
+  if (!window.Html5Qrcode) return toast('Scanner library failed to load');
+  if (scanning) return stopCam();
+  scanner ||= new Html5Qrcode('reader');
+  try {
+    await scanner.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, h) => ({ width: Math.min(w, 320) * .9, height: Math.min(h, 320) * .6 }) }, onDecode);
+    scanning = true; $('#camBtn').textContent = 'Stop camera';
+  } catch (e) { toast('Camera unavailable: ' + (e.message || e)); }
+}
+async function stopCam() {
+  if (scanner && scanning) { try { await scanner.stop(); } catch {} }
+  scanning = false; $('#camBtn').textContent = 'Start camera';
+}
+function onDecode(text) {
+  const now = Date.now();
+  if (text === lastCode && now - lastAt < 2500) return; // debounce repeats
+  lastCode = text; lastAt = now; beep();
+  if (mode === 'lookup') stopCam();
+  handleCode(text);
+}
+
+async function handleCode(code) {
+  code = code.trim(); if (!code) return;
+  $('#scanResult').innerHTML = `<div class="result">Looking up <b>${esc(code)}</b>…</div>`;
+  try {
+    const body = mode === 'lookup' ? { code } : { code, action: mode, quantity: 1, by: userName };
+    const { status, data } = await api('/scan', { method: 'POST', body });
+    if (status === 404) return showUnknown(code);
+    showResult(data.item, mode !== 'lookup' ? (mode === 'in' ? 'Checked in +1' : 'Checked out −1') : '');
+    const idx = items.findIndex((i) => i.id === data.item.id); if (idx >= 0) items[idx] = data.item; render();
+  } catch (e) { $('#scanResult').innerHTML = `<div class="result">${esc(e.message)}</div>`; }
+}
+
+function showUnknown(code) {
+  $('#scanResult').innerHTML = `<div class="result"><h3>New code</h3><div style="color:var(--muted)">${esc(code)} isn't in the inventory yet.</div>
+    <div class="row"><button class="btn primary" id="addScanned">Add as new item</button></div></div>`;
+  $('#addScanned').onclick = () => { scanPending = code; openItem(null, { code }); };
+}
+
+function showResult(item, flash = '') {
+  const low = item.minQuantity > 0 && item.quantity <= item.minQuantity;
+  $('#scanResult').innerHTML = `<div class="result">
+    ${flash ? `<div style="color:var(--ok);font-weight:600;margin-bottom:6px">✓ ${flash}</div>` : ''}
+    <div style="display:flex;gap:12px;align-items:center">
+      <div class="cat-ico">${ICONS[item.category] || ICONS.Other}</div>
+      <div style="flex:1"><h3>${esc(item.name)}</h3><div class="meta" style="color:var(--muted);font-size:13px">${esc(item.category)} · ${esc(item.code)}${item.location ? ' · ' + esc(item.location) : ''}</div></div>
+      <div class="big">${item.quantity}</div>
+    </div>
+    <div style="margin-top:6px"><span class="badge ${esc(item.status)}">${esc(item.status)}</span> ${low ? '<span class="badge lowtag">Low stock</span>' : ''}</div>
+    <div class="row">
+      <button class="btn warn" data-act="out">Check out −1</button>
+      <button class="btn ok" data-act="in">Check in +1</button>
+    </div>
+    <div class="row">
+      <select id="resStatus">${STATUSES.map((s) => `<option ${s === item.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+      <button class="btn" id="resEdit">Edit</button>
+    </div>
+    <div class="row"><button class="btn primary" id="scanNext">Scan next</button></div>
+  </div>`;
+  $('#scanResult').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+    const { data } = await api('/scan', { method: 'POST', body: { code: item.code, action: b.dataset.act, quantity: 1, by: userName } });
+    showResult(data.item, b.dataset.act === 'in' ? 'Checked in +1' : 'Checked out −1'); loadItems();
+  });
+  $('#resStatus').onchange = async (e) => {
+    const { data } = await api('/scan', { method: 'POST', body: { code: item.code, action: 'status', status: e.target.value, by: userName } });
+    showResult(data.item, 'Status → ' + data.item.status); loadItems();
+  };
+  $('#resEdit').onclick = () => openItem(item);
+  $('#scanNext').onclick = () => { $('#scanResult').innerHTML = ''; startCam(); };
+}
+
+// scan into the code field of the item form
+let fieldScanner = null;
+$('#scanIntoField').addEventListener('click', async () => {
+  const cd = $('#camDlg'); cd.showModal();
+  fieldScanner ||= new Html5Qrcode('fieldReader');
+  try {
+    await fieldScanner.start({ facingMode: 'environment' }, { fps: 12, qrbox: 240 }, async (t) => {
+      beep(); form.code.value = t; try { await fieldScanner.stop(); } catch {} cd.close();
+    });
+  } catch (e) { toast('Camera unavailable'); cd.close(); }
+});
+$('#camDlg').addEventListener('close', async () => { try { if (fieldScanner?.isScanning) await fieldScanner.stop(); } catch {} });
+
+// ---------- activity ----------
+async function loadActivity() {
+  try {
+    const { data } = await api('/activity?limit=200');
+    const lbl = { create: 'Added', edit: 'Edited', delete: 'Deleted', in: 'Checked in', out: 'Checked out', set: 'Set qty', status: 'Status' };
+    $('#activity').innerHTML = data.length ? data.map((a) => `<div class="act">
+      <span class="d ${a.delta > 0 ? 'pos' : a.delta < 0 ? 'neg' : ''}">${a.delta > 0 ? '+' : ''}${a.delta || '·'}</span>
+      <div style="flex:1"><b>${esc(a.itemName)}</b> — ${lbl[a.action] || a.action}${a.action === 'status' ? ' → ' + esc(a.status) : ''}
+      <br><small>${new Date(a.at).toLocaleString()} · qty ${a.quantityAfter}${a.by ? ' · ' + esc(a.by) : ''}</small></div></div>`).join('')
+      : '<div class="empty">No activity yet.</div>';
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- CSV ----------
+function exportCsv() {
+  const cols = ['code', 'name', 'category', 'quantity', 'minQuantity', 'status', 'location', 'serialNumber', 'chargeCycles', 'assignedTo', 'notes', 'updatedAt'];
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [cols.join(','), ...items.map((i) => cols.map((c) => q(i[c])).join(','))].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `drone-inventory-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+}
+
+// ---------- wiring ----------
+document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('nav.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + b.dataset.view));
+  if (b.dataset.view !== 'scan') stopCam();
+  if (b.dataset.view === 'scan') setTimeout(() => $('#manualCode').focus(), 50);
+  if (b.dataset.view === 'activity') loadActivity();
+}));
+$('#catChips').addEventListener('click', (e) => { const c = e.target.closest('[data-cat]'); if (c) { filterCat = c.dataset.cat; render(); } });
+$('#list').addEventListener('click', (e) => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const adj = e.target.closest('[data-adj]');
+  if (adj) return adjust(card.dataset.id, Number(adj.dataset.adj));
+  if (e.target.closest('[data-edit]') || e.target.closest('.cat-ico')) openItem(items.find((i) => i.id === card.dataset.id));
+});
+$('#search').addEventListener('input', render);
+$('#addBtn').addEventListener('click', () => openItem(null, filterCat !== 'All' ? { category: filterCat } : {}));
+$('#csvBtn').addEventListener('click', exportCsv);
+$('#labelsBtn').addEventListener('click', () => printLabels(filterCat === 'All' ? items : items.filter((i) => i.category === filterCat)));
+$('#camBtn').addEventListener('click', startCam);
+$('#manualForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#manualCode').value; $('#manualCode').value = ''; handleCode(c); });
+$('#modeRow').addEventListener('click', (e) => {
+  const c = e.target.closest('[data-mode]'); if (!c) return; mode = c.dataset.mode;
+  $('#modeRow').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
+});
+$('#refreshAct').addEventListener('click', loadActivity);
+$('#settingsBtn').addEventListener('click', () => {
+  const f = $('#settingsForm'); f.apiKey.value = apiKey; f.user.value = userName;
+  $('#swaggerUrl').textContent = location.origin + '/api/swagger';
+  $('#settingsDlg').showModal();
+});
+$('#settingsDlg').addEventListener('close', () => {
+  if ($('#settingsDlg').returnValue !== 'save') return;
+  const f = $('#settingsForm'); apiKey = f.apiKey.value.trim(); userName = f.user.value.trim();
+  store.set('inv.apiKey', apiKey); store.set('inv.user', userName); loadItems();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadItems(); });
+
+loadItems();
+</script>
+</body>
+</html>

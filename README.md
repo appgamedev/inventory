@@ -1,1 +1,43 @@
-# inventory
+# Drone Inventory
+
+Inventory tracker for drone equipment — Skydio drones, batteries, dual chargers, propellers, gimbals, NightSense modules and Starlink router kits — with a built-in barcode/QR scanner and a REST API ready for Microsoft Power Apps.
+
+## Features
+- **Scanner**: phone/laptop camera (barcodes + QR) or any USB/Bluetooth handheld scanner. Modes: look up, check out −1, check in +1. Unknown codes can be added on the spot.
+- **Inventory**: categories, quantities, low-stock alerts, status (Available, In Use, Charging, Maintenance, Damaged, Retired), location, serial number, battery charge cycles, assigned person.
+- **QR labels**: every item gets a code (auto-generated `DRN-XXXXXX` if you don't scan one); print labels per item or in bulk.
+- **Activity log** of every check-in/out and edit, and **CSV export**.
+- Installable on a phone home screen.
+
+## Stack
+Static `index.html` + Vercel serverless functions in `/api`. Data is stored as a private JSON file in a Vercel Blob store, with ETag-based conflict protection so simultaneous scans don't overwrite each other.
+
+## Environment variables (Vercel)
+| Name | Purpose |
+|---|---|
+| `BLOB_READ_WRITE_TOKEN` | Added automatically when the Blob store is connected to the project |
+| `API_KEY` | Required in the `x-api-key` header for every API call. Enter it once in the app under ⚙︎ Settings |
+
+## REST API
+All endpoints accept/return JSON and require the `x-api-key` header.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/api/items?q=&category=&status=&lowStock=true` | List items |
+| POST | `/api/items` | Create item |
+| GET | `/api/items/{id or code}` | Get one item |
+| PATCH / PUT | `/api/items/{id or code}` | Update fields |
+| DELETE | `/api/items/{id or code}` | Delete item |
+| POST | `/api/scan` `{code, action: lookup\|in\|out\|set\|status, quantity, status, by, note}` | Scan action |
+| GET | `/api/activity?limit=100&itemId=` | Activity log |
+| GET | `/api/swagger` | OpenAPI 2.0 definition (no key needed) |
+
+## Power Apps
+1. Power Apps → **Custom connectors** → **New custom connector** → **Import an OpenAPI from URL** → `https://<your-site>/api/swagger`.
+2. Security: **API Key**, parameter label `API Key`, name `x-api-key`, location **Header**.
+3. Create a connection with your `API_KEY`, then add the connector to your app as a data source.
+4. Example formulas:
+   - Gallery items: `DroneInventory.ListItems()`
+   - Barcode scanner control `OnScan`: `Set(varItem, DroneInventory.Scan({code: BarcodeReader1.Value, action: "out", quantity: 1, by: User().FullName}).item)`
+
+Item categories: Skydio Drone, Battery, Dual Charger, Propeller, Gimbal, NightSense, Starlink Router Kit, Controller, Other.
