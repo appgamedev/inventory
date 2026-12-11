@@ -15,7 +15,7 @@ export default async function handler(req, res) {
       if (q) {
         const s = String(q).toLowerCase();
         items = items.filter((i) =>
-          [i.name, i.code, i.serialNumber, i.location, i.notes, i.assignedTo, i.category]
+          [i.name, i.code, i.serialNumber, i.partNumber, i.location, i.notes, i.assignedTo, i.category]
             .some((f) => (f || '').toLowerCase().includes(s))
         );
       }

@@ -87,19 +87,34 @@ export function clean(body, { partial = false } = {}) {
   if (!partial || has('location')) out.location = str(body.location, 120);
   if (!partial || has('status')) out.status = STATUSES.includes(body.status) ? body.status : 'Available';
   if (!partial || has('serialNumber')) out.serialNumber = str(body.serialNumber, 120);
+  if (!partial || has('partNumber')) out.partNumber = str(body.partNumber, 120);
   if (!partial || has('chargeCycles')) out.chargeCycles = Math.max(0, Math.round(num(body.chargeCycles, 0)));
   if (!partial || has('assignedTo')) out.assignedTo = str(body.assignedTo, 120);
   if (!partial || has('notes')) out.notes = str(body.notes, 2000);
   return out;
 }
 
+// Box labels prefix barcodes with data identifiers: "1P" (part number) and
+// "S" (serial). Match a scan with or without those prefixes.
+function variants(v) {
+  const c = str(v).toLowerCase();
+  if (!c) return [];
+  const out = new Set([c]);
+  if (c.startsWith('1p') && c.length > 2) out.add(c.slice(2));
+  if (c.startsWith('s') && c.length > 1) out.add(c.slice(1));
+  return [...out];
+}
+
 export function findByCode(data, code) {
-  const c = str(code).toLowerCase();
-  if (!c) return null;
+  const raw = str(code);
+  if (!raw) return null;
+  const byId = data.items.find((i) => i.id === raw);
+  if (byId) return byId;
+  const want = new Set(variants(raw));
+  const hit = (v) => variants(v).some((x) => want.has(x));
   return (
-    data.items.find((i) => (i.code || '').toLowerCase() === c) ||
-    data.items.find((i) => (i.serialNumber || '').toLowerCase() === c) ||
-    data.items.find((i) => i.id === code) ||
+    data.items.find((i) => hit(i.code)) ||
+    data.items.find((i) => hit(i.serialNumber)) ||
     null
   );
 }

@@ -8,7 +8,7 @@
 <link rel="manifest" href="/manifest.json" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 <style>
   :root {
     --bg: #0f0d0b; --panel: #151b23; --panel2: #1c2430; --line: #2a3442;
@@ -74,6 +74,8 @@
 
   #reader { width: 100%; max-width: 520px; margin: 0 auto; border-radius: var(--radius); overflow: hidden; background: #000; min-height: 260px; }
   #reader video { object-fit: cover; }
+  #qr-shaded-region { border-color: rgba(0,0,0,.55) !important; }
+  #reader { position: relative; } #reader::after { content: ''; position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; pointer-events: none; }
   .scanbox { max-width: 520px; margin: 0 auto; }
   .manual { display: flex; gap: 8px; margin-top: 12px; }
   .hint { color: var(--muted); font-size: 13px; text-align: center; margin: 10px 0; }
@@ -97,7 +99,7 @@
   label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
   .with-btn { display: flex; gap: 6px; } .with-btn input { flex: 1; }
   .qrprev { display: flex; gap: 12px; align-items: center; background: #fff; color: #000; border-radius: 10px; padding: 8px; }
-  .qrprev svg { width: 84px; height: 84px; }
+  .qrprev svg { max-width: 60%; height: auto; }
   .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #222c38; border: 1px solid var(--line);
     padding: 10px 16px; border-radius: 12px; z-index: 50; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
   .toast.show { opacity: 1; }
@@ -128,7 +130,7 @@
     <div class="list" id="list"></div>
     <div class="row" style="margin-top:14px">
       <button class="btn" id="csvBtn">Export CSV</button>
-      <button class="btn" id="labelsBtn">Print QR labels</button>
+      <button class="btn" id="labelsBtn">Print barcode labels</button>
     </div>
   </section>
 
@@ -143,7 +145,7 @@
       <div class="row" style="max-width:520px;margin:10px auto 0">
         <button class="btn primary" id="camBtn">Start camera</button>
       </div>
-      <p class="hint">Scan a barcode or QR label. A USB / Bluetooth handheld scanner works too — just scan into the box below.</p>
+      <p class="hint">Hold the barcode flat and fill the red line. Works with box labels (part number or serial). A USB / Bluetooth handheld scanner works too — scan into the box below.</p>
       <form class="manual" id="manualForm">
         <input id="manualCode" placeholder="Type or scan code…" autocomplete="off" />
         <button class="btn primary">Go</button>
@@ -172,7 +174,7 @@
       <label>Category<select name="category" id="catSelect"></select></label>
       <label>Status<select name="status" id="statusSelect"></select></label>
     </div>
-    <label>Barcode / QR code
+    <label>Barcode
       <div class="with-btn"><input name="code" placeholder="Leave blank to auto-generate" /><button type="button" class="btn" id="scanIntoField">Scan</button></div>
     </label>
     <div class="grid2">
@@ -182,6 +184,10 @@
     <div class="grid2">
       <label>Location<input name="location" placeholder="Case A / Shelf 2" /></label>
       <label>Serial number<input name="serialNumber" /></label>
+    </div>
+    <div class="grid2">
+      <label>Part number (PNO)<input name="partNumber" placeholder="e.g. DR4ACCBAT" /></label>
+      <span></span>
     </div>
     <div class="grid2">
       <label id="cyclesLbl">Charge cycles<input name="chargeCycles" type="number" min="0" value="0" inputmode="numeric" /></label>
@@ -267,8 +273,29 @@ async function api(path, opts = {}) {
   if (!r.ok && r.status !== 404) throw new Error(data.error || 'Request failed');
   return { status: r.status, data };
 }
-function qrSvg(text, cell = 4) {
-  const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true });
+function barcodeSvg(text, height = 50) {
+  try {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    JsBarcode(svg, text, { format: 'CODE128', height, width: 1.6, margin: 4, fontSize: 12, displayValue: true, background: '#fff' });
+    return svg.outerHTML;
+  } catch { return `<span>${esc(text)}</span>`; }
+}
+// Box labels use data identifiers: (1P) part number, (S) serial. Strip them.
+function parseScan(raw) {
+  const code = raw.trim();
+  if (/^1P/i.test(code)) return { code, partNumber: code.slice(2) };
+  if (/^SS/i.test(code)) return { code, serialNumber: code.slice(1) };
+  if (/^S[0-9A-Z]{8,}$/i.test(code)) return { code, serialNumber: code };
+  return { code };
+}
+function guessCategory(pn = '') {
+  const p = pn.toUpperCase();
+  if (/BAT/.test(p)) return 'Battery';
+  if (/CHG|CHARG/.test(p)) return 'Dual Charger';
+  if (/PROP/.test(p)) return 'Propeller';
+  if (/GIM|SENS|CAM/.test(p)) return 'Gimbal';
+  if (/NIGHT|NS/.test(p)) return 'NightSense';
+  return null;
 }
 
 // ---------- state ----------
@@ -298,7 +325,7 @@ function render() {
 
   let list = items.slice();
   if (filterCat !== 'All') list = list.filter((i) => i.category === filterCat);
-  if (q) list = list.filter((i) => [i.name, i.code, i.serialNumber, i.location, i.notes, i.assignedTo, i.category].some((f) => (f || '').toLowerCase().includes(q)));
+  if (q) list = list.filter((i) => [i.name, i.code, i.serialNumber, i.partNumber, i.location, i.notes, i.assignedTo, i.category].some((f) => (f || '').toLowerCase().includes(q)));
   list.sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
 
   if (!items.length) {
@@ -355,7 +382,7 @@ function openItem(item, preset = {}) {
   for (const el of form.elements) if (el.name && v[el.name] != null) el.value = v[el.name];
   $('#itemTitle').textContent = item ? 'Edit item' : 'Add item';
   $('#delBtn').hidden = !item; $('#labelBtn').hidden = !item;
-  $('#qrPreview').innerHTML = item ? `<div class="qrprev">${qrSvg(item.code)}<div><b>${esc(item.name)}</b><br>${esc(item.code)}</div></div>` : '';
+  $('#qrPreview').innerHTML = item ? `<div class="qrprev">${barcodeSvg(item.code, 44)}<div><b>${esc(item.name)}</b></div></div>` : '';
   toggleCycles();
   dlg.showModal();
 }
@@ -385,11 +412,11 @@ function printLabels(list) {
   if (!list.length) return toast('No items to print');
   const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print labels');
   w.document.write(`<!DOCTYPE html><title>Labels</title><style>
-    body{font-family:system-ui;margin:10mm} .g{display:grid;grid-template-columns:repeat(auto-fill,52mm);gap:4mm}
+    body{font-family:system-ui;margin:10mm} .g{display:grid;grid-template-columns:repeat(auto-fill,62mm);gap:4mm}
     .l{border:1px dashed #999;padding:3mm;display:flex;gap:3mm;align-items:center;break-inside:avoid}
-    .l svg{width:22mm;height:22mm;flex:none} .l b{font-size:10pt;display:block} .l span{font:9pt monospace}
+    .l{flex-direction:column;align-items:flex-start;gap:1mm} .l svg{width:100%;height:16mm} .l b{font-size:10pt;display:block}
     @media print{.l{border-color:#ddd}}</style>
-    <div class="g">${list.map((i) => `<div class="l">${qrSvg(i.code)}<div><small style="font:700 7pt system-ui;color:#e8481c">AEP OHIO</small><b>${esc(i.name)}</b><span>${esc(i.code)}</span></div></div>`).join('')}</div>
+    <div class="g">${list.map((i) => `<div class="l"><div><small style="font:700 7pt system-ui;color:#e8481c">AEP OHIO</small><b>${esc(i.name)}</b></div>${barcodeSvg(i.code, 40)}</div>`).join('')}</div>
     <script>setTimeout(()=>print(),300)<\/script>`);
   w.document.close();
 }
@@ -397,12 +424,22 @@ function printLabels(list) {
 // ---------- scanner ----------
 let scanner = null, scanning = false, mode = 'lookup', scanPending = null, lastCode = '', lastAt = 0;
 
+const BARCODE_FORMATS = () => {
+  const F = Html5QrcodeSupportedFormats;
+  return [F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR];
+};
+const makeScanner = (el) => new Html5Qrcode(el, { formatsToSupport: BARCODE_FORMATS(), experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+const camConfig = {
+  fps: 15,
+  qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.94, 520)), height: Math.floor(Math.min(h * 0.4, 130)) }),
+  videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] },
+};
 async function startCam() {
   if (!window.Html5Qrcode) return toast('Scanner library failed to load');
   if (scanning) return stopCam();
-  scanner ||= new Html5Qrcode('reader');
+  scanner ||= makeScanner('reader');
   try {
-    await scanner.start({ facingMode: 'environment' }, { fps: 12, qrbox: (w, h) => ({ width: Math.min(w, 320) * .9, height: Math.min(h, 320) * .6 }) }, onDecode);
+    await scanner.start({ facingMode: 'environment' }, camConfig, onDecode);
     scanning = true; $('#camBtn').textContent = 'Stop camera';
   } catch (e) { toast('Camera unavailable: ' + (e.message || e)); }
 }
@@ -431,9 +468,14 @@ async function handleCode(code) {
 }
 
 function showUnknown(code) {
-  $('#scanResult').innerHTML = `<div class="result"><h3>New code</h3><div style="color:var(--muted)">${esc(code)} isn't in the inventory yet.</div>
+  $('#scanResult').innerHTML = `<div class="result"><h3>New code</h3><div style="color:var(--muted)">${esc(code)} isn't in the inventory yet.${/^1P/i.test(code) ? ' This is the <b>part number</b> barcode — scan the <b>serial</b> barcode instead to track each unit separately.' : ''}</div>
     <div class="row"><button class="btn primary" id="addScanned">Add as new item</button></div></div>`;
-  $('#addScanned').onclick = () => { scanPending = code; openItem(null, { code }); };
+  $('#addScanned').onclick = () => {
+    scanPending = code;
+    const ps = parseScan(code);
+    const cat = guessCategory(ps.partNumber || code);
+    openItem(null, { ...ps, ...(cat ? { category: cat, name: 'Skydio ' + cat } : {}) });
+  };
 }
 
 function showResult(item, flash = '') {
@@ -472,10 +514,10 @@ function showResult(item, flash = '') {
 let fieldScanner = null;
 $('#scanIntoField').addEventListener('click', async () => {
   const cd = $('#camDlg'); cd.showModal();
-  fieldScanner ||= new Html5Qrcode('fieldReader');
+  fieldScanner ||= makeScanner('fieldReader');
   try {
-    await fieldScanner.start({ facingMode: 'environment' }, { fps: 12, qrbox: 240 }, async (t) => {
-      beep(); form.code.value = t; try { await fieldScanner.stop(); } catch {} cd.close();
+    await fieldScanner.start({ facingMode: 'environment' }, camConfig, async (t) => {
+      beep(); const ps = parseScan(t); form.code.value = ps.code; if (ps.partNumber) form.partNumber.value = ps.partNumber; if (ps.serialNumber) form.serialNumber.value = ps.serialNumber; try { await fieldScanner.stop(); } catch {} cd.close();
     });
   } catch (e) { toast('Camera unavailable'); cd.close(); }
 });
@@ -496,7 +538,7 @@ async function loadActivity() {
 
 // ---------- CSV ----------
 function exportCsv() {
-  const cols = ['code', 'name', 'category', 'quantity', 'minQuantity', 'status', 'location', 'serialNumber', 'chargeCycles', 'assignedTo', 'notes', 'updatedAt'];
+  const cols = ['code', 'name', 'category', 'quantity', 'minQuantity', 'status', 'location', 'serialNumber', 'partNumber', 'chargeCycles', 'assignedTo', 'notes', 'updatedAt'];
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const csv = [cols.join(','), ...items.map((i) => cols.map((c) => q(i[c])).join(','))].join('\n');
   const a = document.createElement('a');
