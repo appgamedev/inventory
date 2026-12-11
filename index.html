@@ -265,6 +265,10 @@
     <label>API key<input name="apiKey" type="password" autocomplete="off" placeholder="From Vercel → Settings → Environment Variables → API_KEY" /></label>
     <label>Your name (recorded on scans)<input name="user" placeholder="e.g. Alex" /></label>
     <p class="hint" style="text-align:left">Power Apps: create a custom connector with <b>Import from URL</b> → <code id="swaggerUrl"></code></p>
+    <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px">
+      <button type="button" class="btn danger" id="resetBtn" style="width:100%">Clear inventory…</button>
+      <p class="hint" style="text-align:left;margin-top:6px">Removes every item and the activity log. A backup copy is saved first.</p>
+    </div>
     <div class="row dlg-actions"><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></div>
   </form>
 </dialog>
@@ -755,6 +759,20 @@ $('#modeRow').addEventListener('click', (e) => {
   $('#modeRow').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
 });
 $('#refreshAct').addEventListener('click', loadActivity);
+$('#resetBtn').addEventListener('click', async () => {
+  const f = $('#settingsForm'); const key = f.apiKey.value.trim();
+  if (key) { apiKey = key; store.set('inv.apiKey', apiKey); }
+  const n = items.length;
+  if (!confirm(`Delete all ${n} item${n === 1 ? '' : 's'} and the activity log?\n\nA backup copy is saved first, but the inventory will be empty.`)) return;
+  try {
+    const { status, data } = await api('/reset', { method: 'POST', body: { confirm: 'CLEAR' } });
+    if (status >= 400) throw new Error(data.error || 'Clear failed');
+    $('#settingsDlg').close('cancel');
+    toast(`Inventory cleared (${data.removedItems} removed, backup saved)`);
+    $('#scanResult').innerHTML = '';
+    await loadItems();
+  } catch (e) { toast(e.message); }
+});
 $('#settingsBtn').addEventListener('click', () => {
   const f = $('#settingsForm'); f.apiKey.value = apiKey; f.user.value = userName;
   $('#swaggerUrl').textContent = location.origin + '/api/swagger';
