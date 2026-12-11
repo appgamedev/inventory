@@ -1,7 +1,7 @@
 // Shared data layer: the whole inventory lives in one private JSON blob.
 // Writes use ETag-based optimistic concurrency (ifMatch) with retries, so two
 // people scanning at the same time don't overwrite each other.
-import { get, put, BlobPreconditionFailedError, BlobNotFoundError } from '@vercel/blob';
+import { get, head, put, BlobPreconditionFailedError, BlobNotFoundError } from '@vercel/blob';
 import crypto from 'node:crypto';
 
 const PATH = 'inventory/data.json';
@@ -11,19 +11,24 @@ export const CATEGORIES = ['Skydio Drone', 'Battery', 'Dual Charger', 'Power Ada
 export const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
 
 async function load() {
-  let res;
+  // The ETag used for conditional writes must come from the Blob API (head),
+  // not from the HTTP download headers, which use a different format.
+  // head() runs first: if the blob changes in between, the write's ifMatch
+  // fails and update() simply retries.
+  let meta, res;
   try {
+    meta = await head(PATH);
     res = await get(PATH, { access: 'private', useCache: false });
   } catch (e) {
     if (e instanceof BlobNotFoundError) return { data: { items: [], activity: [] }, etag: null };
     throw e;
   }
-  if (!res || res.statusCode !== 200) return { data: { items: [], activity: [] }, etag: null };
+  if (!meta || !res || res.statusCode !== 200) return { data: { items: [], activity: [] }, etag: null };
   const text = await new Response(res.stream).text();
   const data = JSON.parse(text || '{}');
   data.items ||= [];
   data.activity ||= [];
-  return { data, etag: res.blob.etag };
+  return { data, etag: meta.etag };
 }
 
 export async function read() {
