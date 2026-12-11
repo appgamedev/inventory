@@ -4,6 +4,7 @@ import { SEED_VERSION, SEED_ITEMS } from './_seed_labels_2026-12-11.js';
 import SHELF_A from './_data_shelf_2026-12-11a.js';
 import POWER_ADAPTERS from './_data_power_adapters_2026-12-11.js';
 import PROPELLERS from './_data_propellers_2026-12-11.js';
+import BATCH2 from './_data_labels_batch2_2026-12-11.js';
 
 export const MIGRATIONS = [
   { id: SEED_VERSION, mode: 'replace', label: 'Loaded items from box labels', items: SEED_ITEMS },
@@ -13,4 +14,5 @@ export const MIGRATIONS = [
   { id: 'reset-2026-12-11b', mode: 'replace', label: 'Inventory cleared - adding items from serial label photos', items: [] },
   { id: 'labels-power-adapters-2026-12-11', mode: 'add', label: 'Power Adapters from serial label photos', items: POWER_ADAPTERS },
   { id: 'labels-propellers-2026-12-11', mode: 'add', label: 'Propellers from serial label photos', items: PROPELLERS },
+  { id: 'labels-batch2-2026-12-11', mode: 'add', label: 'Dual Chargers, Power Adapters, Speakers, Spotlights from serial label photos', items: BATCH2 },
 ];
