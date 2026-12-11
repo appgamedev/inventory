@@ -7,6 +7,7 @@ import PROPELLERS from './_data_propellers_2026-12-11.js';
 import BATCH2 from './_data_labels_batch2_2026-12-11.js';
 import BATCH3 from './_data_labels_batch3_2026-12-11.js';
 import GAHANNA from './_data_gahanna_2026-12-11.js';
+import CASES from './_data_cases_2026-12-11.js';
 
 export const MIGRATIONS = [
   { id: SEED_VERSION, mode: 'replace', label: 'Loaded items from box labels', items: SEED_ITEMS },
@@ -23,4 +24,5 @@ export const MIGRATIONS = [
     apply: (items) => { let n = 0; const now = new Date().toISOString();
       for (const i of items) if ((i.location || '').trim().toLowerCase() === 'storage shelf' || !i.location) { i.location = 'Gahanna Office Storage Closet'; i.updatedAt = now; n++; }
       return n; } },
+  { id: 'cases-2026-12-11', mode: 'add', label: 'RedEdge-MX and Sony ILX from case labels', items: CASES },
 ];
