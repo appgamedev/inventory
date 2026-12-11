@@ -887,11 +887,12 @@ $('#csvBtn').addEventListener('click', exportCsv);
 // Columns of the Microsoft Lists "Asset manager" list (Drone Inventory Manager)
 function exportMsList() {
   if (!items.length) return toast('Nothing to export yet');
-  const cols = ['Asset tag', 'Status', 'Manufacturer', 'Model', 'Asset type', 'Serial number', 'Current owner', 'Condition', 'Notes'];
+  const cols = ['Asset tag', 'Status', 'Manufacturer', 'Model', 'Asset type', 'Serial number', 'Device serial number', 'Current owner', 'Condition', 'Notes'];
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = items.map((i) => [i.serialNumber || i.code, i.status, 'Skydio', (i.name || '').replace(/^Skydio /, ''), i.category,
-    i.serialNumber || '', i.assignedTo || '', i.status === 'Damaged' ? 'Poor' : 'New',
-    [i.partNumber ? 'PNO ' + i.partNumber : '', i.deviceSerial ? 'Device S/N ' + i.deviceSerial : '', i.location, i.notes].filter(Boolean).join(' - ')]);
+  const maker = (i) => (String(i.notes || '').match(/Manufacturer:\s*([^;]+)/) || [])[1]?.trim() || (/skydio|^DR4/i.test((i.name || '') + ' ' + (i.partNumber || '')) ? 'Skydio' : '');
+  const rows = items.map((i) => [i.serialNumber || i.code, i.status, maker(i), (i.name || '').replace(/^Skydio /, ''), i.category,
+    i.serialNumber || '', i.deviceSerial || '', i.assignedTo || '', i.status === 'Damaged' ? 'Poor' : 'New',
+    [i.partNumber ? 'PNO ' + i.partNumber : '', i.location, i.notes].filter(Boolean).join(' - ')]);
   const csv = '\uFEFF' + [cols.join(','), ...rows.map((r) => r.map(q).join(','))].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
