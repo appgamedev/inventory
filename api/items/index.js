@@ -22,6 +22,26 @@ export default async function handler(req, res) {
       return res.status(200).json(items);
     }
 
+    if (req.method === 'POST' && Array.isArray(req.body)) {
+      // Bulk create (CSV import). Rows whose code already exists are skipped.
+      const rows = req.body.slice(0, 1000).map((b) => ({ fields: clean(b), by: actor(req, b) })).filter((r) => r.fields.name);
+      const result = await update((data) => {
+        const created = [], skipped = [];
+        const now = new Date().toISOString();
+        for (const { fields, by } of rows) {
+          const f = { ...fields };
+          if (!f.code) { do f.code = newCode(); while (findByCode(data, f.code)); }
+          else if (findByCode(data, f.code)) { skipped.push(f.code); continue; }
+          const it = { id: newId(), ...f, createdAt: now, updatedAt: now };
+          data.items.push(it);
+          log(data, { itemId: it.id, itemName: it.name, code: it.code, action: 'create', delta: it.quantity, quantityAfter: it.quantity, by, note: 'CSV import' });
+          created.push(it);
+        }
+        return { created, skipped };
+      });
+      return res.status(201).json(result);
+    }
+
     if (req.method === 'POST') {
       const body = req.body || {};
       const fields = clean(body);

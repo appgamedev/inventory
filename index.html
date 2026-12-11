@@ -266,8 +266,10 @@
     <label>Your name (recorded on scans)<input name="user" placeholder="e.g. Alex" /></label>
     <p class="hint" style="text-align:left">Power Apps: create a custom connector with <b>Import from URL</b> → <code id="swaggerUrl"></code></p>
     <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px">
+      <button type="button" class="btn" id="importBtn" style="width:100%;margin-bottom:8px">Import CSV…</button>
+      <input type="file" id="importInput" accept=".csv,text/csv" hidden />
       <button type="button" class="btn danger" id="resetBtn" style="width:100%">Clear inventory…</button>
-      <p class="hint" style="text-align:left;margin-top:6px">Removes every item and the activity log. A backup copy is saved first.</p>
+      <p class="hint" style="text-align:left;margin-top:6px">Import adds items from a CSV (same columns as Export CSV). Clear removes every item and the activity log; a backup copy is saved first.</p>
     </div>
     <div class="row dlg-actions"><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></div>
   </form>
@@ -284,7 +286,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const CATS = ['Skydio Drone', 'Battery', 'Dual Charger', 'Propeller', 'Gimbal', 'NightSense', 'Starlink Router Kit', 'Controller', 'Other'];
+const CATS = ['Skydio Drone', 'Battery', 'Dual Charger', 'Propeller', 'Gimbal', 'NightSense', 'Spotlight', 'Speaker', 'Starlink Router Kit', 'Controller', 'Other'];
 const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
 const ICONS = {
   'Battery': '<svg viewBox="0 0 24 24" fill="none" stroke="#3fcf8e" stroke-width="1.8"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M10 2h4M12 8l-2 4h4l-2 4"/></svg>',
@@ -292,6 +294,8 @@ const ICONS = {
   'Propeller': '<svg viewBox="0 0 24 24" fill="none" stroke="#3fb6ff" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><path d="M12 10C10 4 6 3 4 5s1 5 6 6M12 14c2 6 6 7 8 5s-1-5-6-6"/></svg>',
   'NightSense': '<svg viewBox="0 0 24 24" fill="none" stroke="#b18cff" stroke-width="1.8"><path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/><circle cx="15" cy="9" r="1"/></svg>',
   'Gimbal': '<svg viewBox="0 0 24 24" fill="none" stroke="#5ee0d0" stroke-width="1.8"><path d="M12 3v4M8 7h8v4"/><circle cx="12" cy="15" r="4"/><circle cx="12" cy="15" r="1.5"/></svg>',
+  'Spotlight': '<svg viewBox="0 0 24 24" fill="none" stroke="#ffe066" stroke-width="1.8"><path d="M4 9h7l6-4v14l-6-4H4z"/><path d="M20 9l2-1M20 15l2 1M20 12h2"/></svg>',
+  'Speaker': '<svg viewBox="0 0 24 24" fill="none" stroke="#7fd1ff" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg>',
   'Starlink Router Kit': '<svg viewBox="0 0 24 24" fill="none" stroke="#9fb4ff" stroke-width="1.8"><path d="M4 10a8 8 0 0116 0z"/><path d="M12 10v7M8 21h8M12 17v4"/><path d="M17 3l2-1M19 6l2-.5"/></svg>',
   'Skydio Drone': '<svg viewBox="0 0 24 24" fill="none" stroke="#e6edf3" stroke-width="1.8"><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg>',
   'Controller': '<svg viewBox="0 0 24 24" fill="none" stroke="#ff9a76" stroke-width="1.8"><rect x="3" y="8" width="18" height="10" rx="3"/><circle cx="8" cy="13" r="1.5"/><circle cx="16" cy="13" r="1.5"/><path d="M7 8V4M17 8V4"/></svg>',
@@ -363,6 +367,8 @@ function guessCategory(pn = '') {
   if (/PROP/.test(p)) return 'Propeller';
   if (/GIM|SENS|CAM/.test(p)) return 'Gimbal';
   if (/NIGHT|NS/.test(p)) return 'NightSense';
+  if (/SPOT|LIGHT/.test(p)) return 'Spotlight';
+  if (/SPK|SPEAK/.test(p)) return 'Speaker';
   return null;
 }
 
@@ -759,6 +765,42 @@ $('#modeRow').addEventListener('click', (e) => {
   $('#modeRow').querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
 });
 $('#refreshAct').addEventListener('click', loadActivity);
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  const [head, ...body] = rows.filter((r) => r.some((c) => c.trim()));
+  const keys = head.map((h) => h.trim());
+  return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? '').trim()])));
+}
+$('#importBtn').addEventListener('click', () => {
+  const key = $('#settingsForm').apiKey.value.trim();
+  if (key) { apiKey = key; store.set('inv.apiKey', apiKey); }
+  $('#importInput').click();
+});
+$('#importInput').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const rows = parseCsv(await file.text()).filter((r) => r.name);
+    if (!rows.length) return toast('No rows with a name column found');
+    const units = rows.reduce((a, r) => a + (Number(r.quantity) || 0), 0);
+    if (!confirm(`Import ${rows.length} item${rows.length === 1 ? '' : 's'} (${units} units) from ${file.name}?`)) return;
+    const { status, data } = await api('/items', { method: 'POST', body: rows.map((r) => ({ ...r, by: userName })) });
+    if (status >= 400) throw new Error(data.error || 'Import failed');
+    $('#settingsDlg').close('cancel');
+    toast(`Imported ${data.created.length} items` + (data.skipped.length ? `, skipped ${data.skipped.length} (duplicate code)` : ''));
+    await loadItems();
+  } catch (err) { toast(err.message); }
+});
 $('#resetBtn').addEventListener('click', async () => {
   const f = $('#settingsForm'); const key = f.apiKey.value.trim();
   if (key) { apiKey = key; store.set('inv.apiKey', apiKey); }
