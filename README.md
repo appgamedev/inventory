@@ -6,6 +6,7 @@ Inventory tracker for AEP Ohio's Skydio drone equipment — drones, batteries, d
 - **Scanner**: ZXing (WebAssembly) barcode engine for 1D barcodes (Code 128, Code 39, EAN/UPC, ITF, Codabar). Reads every barcode on a Skydio box label at once and picks the SERIAL (part number is saved too). Live camera with torch/zoom where supported, plus a 📷 Photo mode for hard-to-read labels. Any USB/Bluetooth handheld scanner also works. Modes: look up, check out −1, check in +1. Unknown codes can be added on the spot.
 - **Inventory**: categories, quantities, low-stock alerts, status (Available, In Use, Charging, Maintenance, Damaged, Retired), location, serial number, battery charge cycles, assigned person.
 - **Barcode labels**: every item gets a code (auto-generated `DRN-XXXXXX` if you don't scan one); print Code 128 labels per item or in bulk.
+- **Upload CSV** (main screen): adds items from a CSV — the app's own export, the Microsoft Lists "Asset manager" export, or any sheet with Serial / Name / Category columns. Items already in the inventory (same serial) are skipped.
 - **Activity log** of every check-in/out and edit, and **CSV export**.
 - Installable on a phone home screen.
 

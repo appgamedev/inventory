@@ -188,6 +188,7 @@
     <div class="row" style="margin-top:14px">
       <button class="btn" id="csvBtn">Export CSV</button>
       <button class="btn" id="msListBtn">Export for Microsoft Lists</button>
+      <button class="btn primary" id="uploadBtn">⬆ Upload CSV</button>
       <button class="btn" id="labelsBtn">Print barcode labels</button>
     </div>
   </section>
@@ -829,10 +830,37 @@ function parseCsv(text) {
   const [head, ...body] = rows.filter((r) => r.some((c) => c.trim()));
   const ALIAS = { itemname: 'name', name: 'name', serialnumber: 'serialNumber', serial: 'serialNumber', partnumber: 'partNumber', pno: 'partNumber',
     category: 'category', quantity: 'quantity', qty: 'quantity', status: 'status', location: 'location', assignedto: 'assignedTo',
-    notes: 'notes', code: 'code', barcode: 'code', minquantity: 'minQuantity', chargecycles: 'chargeCycles', updatedat: 'updatedAt' };
+    notes: 'notes', code: 'code', barcode: 'code', minquantity: 'minQuantity', chargecycles: 'chargeCycles', updatedat: 'updatedAt',
+    // Microsoft Lists "Asset manager" columns and other common spreadsheet headers
+    assettag: 'code', model: 'model', manufacturer: 'manufacturer', assettype: 'category', type: 'category', currentowner: 'assignedTo',
+    owner: 'assignedTo', serialno: 'serialNumber', sn: 'serialNumber', description: 'name', item: 'name', product: 'name', partno: 'partNumber' };
   const keys = head.map((h) => ALIAS[h.trim().toLowerCase().replace(/[\s_-]/g, '')] || h.trim());
   return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? '').trim()])));
 }
+// Turn any supported CSV row into an item the API understands.
+function normalizeRow(r) {
+  const o = { ...r };
+  if (!o.serialNumber && o.code && /^[A-Z]\d{7}/i.test(o.code)) o.serialNumber = o.code;
+  if (!o.code && o.serialNumber) o.code = o.serialNumber;
+  const pno = o.partNumber || (String(o.notes || '').match(/PNO\s+([A-Z0-9]+)/i) || [])[1] || '';
+  if (pno) o.partNumber = pno.toUpperCase();
+  if (!o.name) {
+    const model = o.model ? (/skydio/i.test(o.manufacturer || '') && !/^skydio/i.test(o.model) ? 'Skydio ' + o.model : o.model) : '';
+    o.name = model || pnoName(pno) || '';
+  }
+  const cat = CATS.find((c) => c.toLowerCase() === String(o.category || '').trim().toLowerCase());
+  o.category = cat || guessCategory(pno) || guessCategory(o.name) || (/power\s*adapter/i.test(o.name) ? 'Power Adapter' : 'Other');
+  if (!o.name) o.name = 'Skydio ' + o.category;
+  const st = STATUSES.find((x) => x.toLowerCase() === String(o.status || '').trim().toLowerCase());
+  o.status = st || 'Available';
+  if (o.quantity === undefined || o.quantity === '') o.quantity = 1;
+  delete o.model; delete o.manufacturer;
+  return o;
+}
+$('#uploadBtn').addEventListener('click', () => {
+  if (!apiKey) { toast('Enter the API key in ⚙︎ Settings first'); return $('#settingsBtn').click(); }
+  $('#importInput').click();
+});
 $('#importBtn').addEventListener('click', () => {
   const key = $('#settingsForm').apiKey.value.trim();
   if (key) { apiKey = key; store.set('inv.apiKey', apiKey); }
@@ -842,14 +870,16 @@ $('#importInput').addEventListener('change', async (e) => {
   const file = e.target.files?.[0]; e.target.value = '';
   if (!file) return;
   try {
-    const rows = parseCsv(await file.text()).filter((r) => r.name);
-    if (!rows.length) return toast('No rows with a name column found');
+    const rows = parseCsv(await file.text()).map(normalizeRow).filter((r) => r.name || r.serialNumber);
+    if (!rows.length) return toast('No usable rows found — the CSV needs a name, model or serial column');
+    const have = new Set(items.flatMap((i) => [i.code, i.serialNumber].filter(Boolean).map((x) => x.toUpperCase())));
+    const dupes = rows.filter((r) => have.has((r.code || r.serialNumber || '').toUpperCase())).length;
     const units = rows.reduce((a, r) => a + (Number(r.quantity) || 0), 0);
-    if (!confirm(`Import ${rows.length} item${rows.length === 1 ? '' : 's'} (${units} units) from ${file.name}?`)) return;
+    if (!confirm(`Upload ${file.name}?\n\n${rows.length - dupes} new item${rows.length - dupes === 1 ? '' : 's'} will be added (${units} units in file).` + (dupes ? `\n${dupes} already in the inventory will be skipped.` : ''))) return;
     const { status, data } = await api('/items', { method: 'POST', body: rows.map((r) => ({ ...r, by: userName })) });
     if (status >= 400) throw new Error(data.error || 'Import failed');
     $('#settingsDlg').close('cancel');
-    toast(`Imported ${data.created.length} items` + (data.skipped.length ? `, skipped ${data.skipped.length} (duplicate code)` : ''));
+    toast(`Added ${data.created.length} items` + (data.skipped.length ? `, skipped ${data.skipped.length} already in inventory` : ''));
     await loadItems();
   } catch (err) { toast(err.message); }
 });

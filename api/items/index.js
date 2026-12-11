@@ -33,6 +33,7 @@ export default async function handler(req, res) {
           const f = { ...fields };
           if (!f.code) { do f.code = newCode(); while (findByCode(data, f.code)); }
           else if (findByCode(data, f.code)) { skipped.push(f.code); continue; }
+          if (f.serialNumber && findByCode(data, f.serialNumber)) { skipped.push(f.serialNumber); continue; }
           const it = { id: newId(), ...f, createdAt: now, updatedAt: now };
           data.items.push(it);
           log(data, { itemId: it.id, itemName: it.name, code: it.code, action: 'create', delta: it.quantity, quantityAfter: it.quantity, by, note: 'CSV import' });
