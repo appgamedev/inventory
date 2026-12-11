@@ -27,4 +27,6 @@ export const MIGRATIONS = [
       return n; } },
   { id: 'cases-2026-12-11', mode: 'add', label: 'RedEdge-MX and Sony ILX from case labels', items: CASES },
   { id: 'parachutes-2026-12-11', mode: 'add', label: 'X10 Parachutes from serial labels', items: PARACHUTES },
+  { id: 'parachute-note-2026-12-11', mode: 'transform', label: 'Parachute S2138480B65B8034 serial confirmed by user',
+    apply: (items) => { const it = items.find((x) => x.serialNumber === 'S2138480B65B8034'); if (!it) return 0; it.notes = 'Manufacturer code 86PV4. Serial confirmed.'; it.updatedAt = new Date().toISOString(); return 1; } },
 ];
