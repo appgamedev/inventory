@@ -130,6 +130,9 @@
   .card { cursor: pointer; }
   .card:active { background: var(--panel2); }
   .btn:active, .chip:active, .qty button:active { transform: scale(.97); }
+  .filters { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; margin-bottom: 2px; }
+  .filters select { min-height: 44px; font-weight: 600; }
+  .filters select.on { border-color: var(--accent2); color: var(--accent); }
   .search-bar { position: sticky; top: var(--hdr, 67px); z-index: 5; background: var(--bg); padding: 8px 0 2px; margin-top: -8px; }
   .fab { display: none; } .fab[hidden] { display: none !important; }
   .scanbox .manual input { text-transform: none; }
@@ -182,7 +185,11 @@
         <input id="search" type="search" inputmode="search" enterkeyhint="search" placeholder="Search name, code, serial, location…" />
         <button class="btn primary" id="addBtn">+ Add</button>
       </div>
-      <div class="chips" id="catChips"></div>
+      <div class="filters">
+        <select id="catFilter" aria-label="Filter by category"></select>
+        <select id="statusFilter" aria-label="Filter by status"></select>
+      </div>
+      <div class="hint" id="filterInfo" style="text-align:left;margin:4px 2px 8px"></div>
     </div>
     <div class="list" id="list"></div>
     <div class="row" style="margin-top:14px">
@@ -446,6 +453,7 @@ function guessCategory(pn = '') {
 // ---------- state ----------
 let items = [];
 let filterCat = 'All';
+let filterStatus = 'All';
 
 async function loadItems() {
   try {
@@ -460,8 +468,14 @@ function render() {
   const q = $('#search').value.trim().toLowerCase();
   const counts = Object.fromEntries(CATS.map((c) => [c, 0]));
   items.forEach((i) => (counts[i.category] = (counts[i.category] || 0) + 1));
-  $('#catChips').innerHTML = ['All', ...CATS.filter((c) => counts[c] || c === filterCat)]
-    .map((c) => `<button class="chip ${c === filterCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}${c !== 'All' ? ` · ${counts[c] || 0}` : ''}</button>`).join('');
+  const cats = CATS.filter((c) => counts[c] || c === filterCat).sort((a, b) => a.localeCompare(b));
+  $('#catFilter').innerHTML = `<option value="All">All categories (${items.length})</option>` +
+    cats.map((c) => `<option value="${esc(c)}" ${c === filterCat ? 'selected' : ''}>${esc(c)} (${counts[c] || 0})</option>`).join('');
+  const sc = {}; items.forEach((i) => (sc[i.status] = (sc[i.status] || 0) + 1));
+  $('#statusFilter').innerHTML = `<option value="All">Any status</option>` +
+    STATUSES.filter((x) => sc[x] || x === filterStatus).map((x) => `<option value="${esc(x)}" ${x === filterStatus ? 'selected' : ''}>${esc(x)} (${sc[x] || 0})</option>`).join('');
+  $('#catFilter').classList.toggle('on', filterCat !== 'All');
+  $('#statusFilter').classList.toggle('on', filterStatus !== 'All');
 
   $('#sItems').textContent = items.length;
   $('#sUnits').textContent = items.filter((i) => i.status === 'Available').length;
@@ -470,8 +484,12 @@ function render() {
 
   let list = items.slice();
   if (filterCat !== 'All') list = list.filter((i) => i.category === filterCat);
+  if (filterStatus !== 'All') list = list.filter((i) => i.status === filterStatus);
   if (q) list = list.filter((i) => [i.name, i.code, i.serialNumber, i.partNumber, i.location, i.notes, i.assignedTo, i.category].some((f) => (f || '').toLowerCase().includes(q)));
   list.sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
+  const filtered = filterCat !== 'All' || filterStatus !== 'All' || q;
+  $('#filterInfo').innerHTML = filtered ? `Showing ${list.length} of ${items.length} · <a href="#" id="clearFilters" style="color:var(--accent)">Clear filters</a>` : '';
+  $('#clearFilters')?.addEventListener('click', (e) => { e.preventDefault(); filterCat = filterStatus = 'All'; $('#search').value = ''; render(); });
 
   if (!items.length) {
     $('#list').innerHTML = `<div class="empty">No equipment yet.<br>Tap <b>+</b> to add an item, or open <b>Scan</b> and scan a box label — unknown codes can be added on the spot.</div>`;
@@ -825,7 +843,8 @@ document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('
   }
   if (b.dataset.view === 'activity') loadActivity();
 }));
-$('#catChips').addEventListener('click', (e) => { const c = e.target.closest('[data-cat]'); if (c) { filterCat = c.dataset.cat; render(); } });
+$('#catFilter').addEventListener('change', (e) => { filterCat = e.target.value; render(); scrollTo({ top: 0 }); });
+$('#statusFilter').addEventListener('change', (e) => { filterStatus = e.target.value; render(); scrollTo({ top: 0 }); });
 $('#list').addEventListener('click', (e) => {
   const card = e.target.closest('.card'); if (!card) return;
   const adj = e.target.closest('[data-adj]');
@@ -855,7 +874,7 @@ function exportMsList() {
 }
 $('#msListBtn').addEventListener('click', exportMsList);
 $('#exportTopBtn').addEventListener('click', () => { if (!items.length) return toast('Nothing to export yet'); exportCsv(); toast(`Exported ${items.length} items`); });
-$('#labelsBtn').addEventListener('click', () => printLabels(filterCat === 'All' ? items : items.filter((i) => i.category === filterCat)));
+$('#labelsBtn').addEventListener('click', () => printLabels(items.filter((i) => (filterCat === 'All' || i.category === filterCat) && (filterStatus === 'All' || i.status === filterStatus))));
 $('#camBtn').addEventListener('click', startCam);
 $('#manualForm').addEventListener('submit', (e) => { e.preventDefault(); const c = $('#manualCode').value; $('#manualCode').value = ''; handleCode(c); });
 $('#modeRow').addEventListener('click', (e) => {
