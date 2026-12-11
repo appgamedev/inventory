@@ -61,7 +61,10 @@ export async function ensureSeed() {
       if (d.migrations.includes(m.id)) continue;
       const now = new Date().toISOString();
       const make = (it) => ({ id: newId(), minQuantity: 0, status: 'Available', chargeCycles: 0, assignedTo: '', notes: '', location: '', serialNumber: '', partNumber: '', ...it, code: it.code || newCode(), createdAt: now, updatedAt: now });
-      if (m.mode === 'replace') {
+      if (m.mode === 'transform') {
+        const changed = m.apply(d.items);
+        log(d, { action: 'edit', itemName: `${m.label} (${changed} updated)`, delta: 0, quantityAfter: d.items.length, by: 'Setup', note: m.id });
+      } else if (m.mode === 'replace') {
         d.items = m.items.map(make);
         d.activity = [];
         log(d, { action: m.items.length ? 'create' : 'delete', itemName: m.label, delta: 0, quantityAfter: d.items.length, by: 'Setup', note: m.id });

@@ -19,4 +19,8 @@ export const MIGRATIONS = [
   { id: 'labels-batch2-2026-12-11', mode: 'add', label: 'Dual Chargers, Power Adapters, Speakers, Spotlights from serial label photos', items: BATCH2 },
   { id: 'labels-batch3-2026-12-11', mode: 'add', label: '5 Power Adapters, 1 Dual Charger from serial label photos', items: BATCH3 },
   { id: 'gahanna-csv-2026-12-11', mode: 'add', label: 'Gahanna office inventory (CSV)', items: GAHANNA },
+  { id: 'location-gahanna-2026-12-11', mode: 'transform', label: 'Storage shelf renamed to Gahanna Office Storage Closet',
+    apply: (items) => { let n = 0; const now = new Date().toISOString();
+      for (const i of items) if ((i.location || '').trim().toLowerCase() === 'storage shelf' || !i.location) { i.location = 'Gahanna Office Storage Closet'; i.updatedAt = now; n++; }
+      return n; } },
 ];
