@@ -187,6 +187,7 @@
     <div class="list" id="list"></div>
     <div class="row" style="margin-top:14px">
       <button class="btn" id="csvBtn">Export CSV</button>
+      <button class="btn" id="msListBtn">Export for Microsoft Lists</button>
       <button class="btn" id="labelsBtn">Print barcode labels</button>
     </div>
   </section>
@@ -789,6 +790,21 @@ const setHdr = () => document.documentElement.style.setProperty('--hdr', $('head
 setHdr(); addEventListener('resize', setHdr);
 $('#addBtn').addEventListener('click', () => openItem(null, filterCat !== 'All' ? { category: filterCat } : {}));
 $('#csvBtn').addEventListener('click', exportCsv);
+// Columns of the Microsoft Lists "Asset manager" list (Drone Inventory Manager)
+function exportMsList() {
+  if (!items.length) return toast('Nothing to export yet');
+  const cols = ['Asset tag', 'Status', 'Manufacturer', 'Model', 'Asset type', 'Serial number', 'Current owner', 'Condition', 'Notes'];
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = items.map((i) => [i.serialNumber || i.code, i.status, 'Skydio', (i.name || '').replace(/^Skydio /, ''), i.category,
+    i.serialNumber || '', i.assignedTo || '', i.status === 'Damaged' ? 'Poor' : 'New',
+    [i.partNumber ? 'PNO ' + i.partNumber : '', i.location, i.notes].filter(Boolean).join(' - ')]);
+  const csv = '\uFEFF' + [cols.join(','), ...rows.map((r) => r.map(q).join(','))].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `Drone Inventory Manager ${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  toast(`Exported ${items.length} items for Microsoft Lists`);
+}
+$('#msListBtn').addEventListener('click', exportMsList);
 $('#exportTopBtn').addEventListener('click', () => { if (!items.length) return toast('Nothing to export yet'); exportCsv(); toast(`Exported ${items.length} items`); });
 $('#labelsBtn').addEventListener('click', () => printLabels(filterCat === 'All' ? items : items.filter((i) => i.category === filterCat)));
 $('#camBtn').addEventListener('click', startCam);
