@@ -203,7 +203,7 @@
         <button class="btn" id="photoBtn">📷 Photo</button>
       </div>
       <input type="file" id="photoInput" accept="image/*" capture="environment" hidden />
-      <p class="hint">Point at the box label. It reads both barcodes and picks the <b>SERIAL</b> automatically. Hard to read? Tap <b>📷 Photo</b>. USB / Bluetooth handheld scanners work in the box below.</p>
+      <p class="hint">Point at the box label. It reads barcodes and Data Matrix codes and picks the <b>SERIAL</b> automatically. Hard to read? Tap <b>📷 Photo</b>. USB / Bluetooth handheld scanners work in the box below.</p>
       <form class="manual" id="manualForm">
         <input id="manualCode" placeholder="Type or scan code…" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" />
         <button class="btn primary">Go</button>
@@ -347,11 +347,12 @@ function barcodeSvg(text, height = 50) {
 }
 // Skydio box labels carry two Code 128 barcodes: PNO (e.g. DR4ACCBAT) and
 // SERIAL (e.g. S2090090A67G9556). Sort whatever was read into those roles.
-const isSerial = (t) => /^S\d[0-9A-Z]{8,}$/i.test(t);
+// Skydio serials: one letter + 7 digits + 6+ chars, e.g. S2090090A67G9556 or A2092650A5AD0212
+const isSerial = (t) => /^[A-Z]\d{7}[0-9A-Z]{6,}$/i.test(t);
 const looksLikePno = (t) => /^[A-Z]{2}\d[A-Z0-9]{3,}$/i.test(t) && !isSerial(t);
 function classify(texts) {
   const all = [...new Set(texts.map((t) => String(t).trim()).filter(Boolean))];
-  let serial = all.find((t) => /^1?S/i.test(t) && isSerial(t.replace(/^1?S(?=S)/i, ''))) || null;
+  let serial = all.find((t) => isSerial(t.replace(/^1?S(?=S\d)/i, ''))) || null;
   if (serial) serial = serial.replace(/^1?S(?=S\d)/i, '');
   let partNumber = all.find((t) => t !== serial && /^1P/i.test(t))?.slice(2) || all.find((t) => t !== serial && looksLikePno(t)) || null;
   const primary = serial || all.find((t) => t !== partNumber) || partNumber || all[0] || '';
@@ -368,6 +369,8 @@ const SKYDIO_PNO = {
   DR4ACCCHRG2: ['Skydio X10 Dual Charger', 'Dual Charger'],
   DR4ACCWAD100NA: ['Skydio X10 100W Power Adapter', 'Power Adapter'],
   DR4ACCWAD230NA: ['Skydio X10 230W Power Adapter', 'Power Adapter'],
+  DR4ATTSPK: ['Skydio Speaker for X10', 'Speaker'],
+  DR4ATTSPTL: ['Skydio Spotlight for X10', 'Spotlight'],
 };
 const pnoName = (pn = '') => SKYDIO_PNO[pn.toUpperCase()]?.[0] || null;
 function guessCategory(pn = '') {
@@ -510,7 +513,8 @@ function printLabels(list) {
 }
 
 // ---------- scanner (ZXing C++ compiled to WebAssembly) ----------
-const ZX_FORMATS = ['Code128', 'Code39', 'Code93', 'EAN13', 'EAN8', 'UPCA', 'UPCE', 'ITF', 'Codabar'];
+// 1D barcodes plus Data Matrix (Skydio attachment boxes such as the Speaker) and QR
+const ZX_FORMATS = ['Code128', 'Code39', 'Code93', 'EAN13', 'EAN8', 'UPCA', 'UPCE', 'ITF', 'Codabar', 'DataMatrix', 'QRCode'];
 let zxPrepared = false;
 function zx() {
   if (!window.ZXingWASM) throw new Error('Scanner library failed to load — check your connection');
@@ -581,7 +585,7 @@ class Cam {
             // Only a part-number barcode in view? Give the serial a moment to show up.
             if (!c.serial && c.partNumber && c.primary === c.partNumber) {
               this.pnoSince ||= Date.now();
-              this.status.textContent = 'Part number found — aim at the SERIAL barcode';
+              this.status.textContent = 'Part number found — aim at the SERIAL code';
               if (Date.now() - this.pnoSince < 1500) { await new Promise((r) => setTimeout(r, 60)); continue; }
             }
             this.pnoSince = 0;

@@ -1,11 +1,12 @@
 // GET  /api/items            list items (?q=search&category=Battery&lowStock=true)
 // POST /api/items            create an item
-import { read, update, clean, guard, fail, newId, newCode, log, findByCode, actor } from '../_store.js';
+import { read, update, clean, guard, fail, newId, newCode, log, findByCode, actor, ensureSeed } from '../_store.js';
 
 export default async function handler(req, res) {
   if (!guard(req, res)) return;
   try {
     if (req.method === 'GET') {
+      await ensureSeed();
       const data = await read();
       let items = data.items;
       const { q, category, status, lowStock } = req.query || {};

@@ -30,6 +30,29 @@ export async function read() {
   return (await load()).data;
 }
 
+// One-time data load shipped with the code (see _seed.js). Saves a backup of
+// whatever was stored, then replaces the inventory with the seed. Runs once:
+// afterwards data.seedVersion matches and this is a no-op.
+import { SEED_VERSION, SEED_ITEMS } from './_seed.js';
+let seedChecked = false;
+export async function ensureSeed() {
+  if (seedChecked) return;
+  const { data } = await load();
+  if (data.seedVersion === SEED_VERSION) { seedChecked = true; return; }
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  await put(`inventory/backups/before-seed-${stamp}.json`, JSON.stringify(data), {
+    access: 'private', contentType: 'application/json', addRandomSuffix: false,
+  });
+  await update((d) => {
+    if (d.seedVersion === SEED_VERSION) return;
+    const now = new Date().toISOString();
+    d.items = SEED_ITEMS.map((it) => ({ id: newId(), ...it, code: it.code || newCode(), createdAt: now, updatedAt: now }));
+    d.activity = [{ id: newId(), at: now, action: 'create', itemName: `Loaded ${d.items.length} items from box labels`, delta: d.items.reduce((a, i) => a + i.quantity, 0), quantityAfter: d.items.length, by: 'Setup', note: SEED_VERSION }];
+    d.seedVersion = SEED_VERSION;
+  });
+  seedChecked = true;
+}
+
 // mutate(data) may change data in place and return a result value.
 export async function update(mutate) {
   for (let attempt = 0; attempt < 6; attempt++) {
