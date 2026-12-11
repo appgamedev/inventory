@@ -274,8 +274,7 @@
     <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px">
       <button type="button" class="btn" id="importBtn" style="width:100%;margin-bottom:8px">Import CSV…</button>
       <input type="file" id="importInput" accept=".csv,text/csv" hidden />
-      <button type="button" class="btn danger" id="resetBtn" style="width:100%">Clear inventory…</button>
-      <p class="hint" style="text-align:left;margin-top:6px">Import adds items from a CSV (same columns as Export CSV). Clear removes every item and the activity log; a backup copy is saved first.</p>
+      <p class="hint" style="text-align:left;margin-top:6px">Import adds items from a CSV. Existing items are never removed.</p>
     </div>
     <div class="row dlg-actions"><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></div>
   </form>
@@ -882,20 +881,6 @@ $('#importInput').addEventListener('change', async (e) => {
     toast(`Added ${data.created.length} items` + (data.skipped.length ? `, skipped ${data.skipped.length} already in inventory` : ''));
     await loadItems();
   } catch (err) { toast(err.message); }
-});
-$('#resetBtn').addEventListener('click', async () => {
-  const f = $('#settingsForm'); const key = f.apiKey.value.trim();
-  if (key) { apiKey = key; store.set('inv.apiKey', apiKey); }
-  const n = items.length;
-  if (!confirm(`Delete all ${n} item${n === 1 ? '' : 's'} and the activity log?\n\nA backup copy is saved first, but the inventory will be empty.`)) return;
-  try {
-    const { status, data } = await api('/reset', { method: 'POST', body: { confirm: 'CLEAR' } });
-    if (status >= 400) throw new Error(data.error || 'Clear failed');
-    $('#settingsDlg').close('cancel');
-    toast(`Inventory cleared (${data.removedItems} removed, backup saved)`);
-    $('#scanResult').innerHTML = '';
-    await loadItems();
-  } catch (e) { toast(e.message); }
 });
 $('#settingsBtn').addEventListener('click', () => {
   const f = $('#settingsForm'); f.apiKey.value = apiKey; f.user.value = userName;
