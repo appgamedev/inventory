@@ -573,16 +573,25 @@ $('#delBtn').addEventListener('click', async () => {
 });
 $('#labelBtn').addEventListener('click', () => editing && printLabels([editing]));
 
+// Print-friendly AEP Ohio logo (dark text, orange frame) inlined so it prints without loading anything.
+const LOGO_PRINT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 150" role="img" aria-label="AEP Ohio, an AEP Company">   <path d="M100 42 V6 H6 V112 H100 V100" fill="none" stroke="#e8481c" stroke-width="9"/>   <g font-family="'Arial Black','Helvetica Neue',Arial,sans-serif" font-weight="900" font-style="italic" fill="#111" letter-spacing="-1" font-size="40">     <text x="74" y="66">AEP</text>     <text x="60" y="100">OHIO</text>   </g>   <text x="6" y="140" font-family="Helvetica,Arial,sans-serif" font-size="19" fill="#111">An <tspan font-weight="900" font-style="italic">AEP</tspan> Company</text> </svg> `;
 function printLabels(list) {
   if (!list.length) return toast('No items to print');
   const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print labels');
   w.document.write(`<!DOCTYPE html><title>Labels</title><style>
-    body{font-family:system-ui;margin:10mm} .g{display:grid;grid-template-columns:repeat(auto-fill,62mm);gap:4mm}
-    .l{border:1px dashed #999;padding:3mm;display:flex;gap:3mm;align-items:center;break-inside:avoid}
-    .l{flex-direction:column;align-items:flex-start;gap:1mm} .l svg{width:100%;height:16mm} .l b{font-size:10pt;display:block}
+    body{font-family:system-ui,Arial,sans-serif;margin:10mm;color:#111}
+    .g{display:grid;grid-template-columns:repeat(auto-fill,66mm);gap:4mm}
+    .l{border:1px dashed #999;padding:3mm;break-inside:avoid;display:grid;gap:1.5mm}
+    .top{display:flex;align-items:center;gap:3mm}
+    .top svg{width:17mm;height:12mm;flex:none}
+    .top b{font-size:9.5pt;line-height:1.2;display:block}
+    .top small{font-size:7.5pt;color:#555}
+    .bc svg{width:100%;height:15mm}
     @media print{.l{border-color:#ddd}}</style>
-    <div class="g">${list.map((i) => `<div class="l"><div><small style="font:700 7pt system-ui;color:#e8481c">AEP OHIO</small><b>${esc(i.name)}</b></div>${barcodeSvg(i.code, 40)}</div>`).join('')}</div>
-    <script>setTimeout(()=>print(),300)<\/script>`);
+    <div class="g">${list.map((i) => `<div class="l">
+      <div class="top">${LOGO_PRINT}<div><b>${esc(i.name)}</b><small>${esc(i.category)}${i.partNumber ? ' · ' + esc(i.partNumber) : ''}</small></div></div>
+      <div class="bc">${barcodeSvg(i.code, 40)}</div></div>`).join('')}</div>
+    <script>setTimeout(()=>print(),400)<\/script>`);
   w.document.close();
 }
 

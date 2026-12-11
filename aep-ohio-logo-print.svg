@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 150" role="img" aria-label="AEP Ohio, an AEP Company">
+  <path d="M100 42 V6 H6 V112 H100 V100" fill="none" stroke="#e8481c" stroke-width="9"/>
+  <g font-family="'Arial Black','Helvetica Neue',Arial,sans-serif" font-weight="900" font-style="italic" fill="#111" letter-spacing="-1" font-size="40">
+    <text x="74" y="66">AEP</text>
+    <text x="60" y="100">OHIO</text>
+  </g>
+  <text x="6" y="140" font-family="Helvetica,Arial,sans-serif" font-size="19" fill="#111">An <tspan font-weight="900" font-style="italic">AEP</tspan> Company</text>
+</svg>
