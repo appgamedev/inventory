@@ -31,6 +31,7 @@ All endpoints accept/return JSON and require the `x-api-key` header.
 | POST | `/api/scan` `{code, action: lookup\|in\|out\|set\|status, quantity, status, by, note}` | Scan action |
 | GET | `/api/activity?limit=100&itemId=` | Activity log |
 | GET | `/api/swagger` | OpenAPI 2.0 definition (no key needed) |
+| GET | `/api/health` | Storage check, returns item count only (no key needed) |
 
 ## Power Apps
 1. Power Apps → **Custom connectors** → **New custom connector** → **Import an OpenAPI from URL** → `https://<your-site>/api/swagger`.
