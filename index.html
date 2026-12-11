@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Inventory" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <meta name="theme-color" content="#0f0d0b" />
 <title>AEP Ohio · Skydio Drone Inventory</title>
 <link rel="manifest" href="/manifest.json" />
@@ -104,7 +109,48 @@
     padding: 10px 16px; border-radius: 12px; z-index: 50; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
   .toast.show { opacity: 1; }
   .banner { background: #3a2a10; border: 1px solid #6b5220; color: #ffd89a; padding: 10px 12px; border-radius: 12px; margin-bottom: 12px; font-size: 13.5px; }
-  @media (max-width: 560px) { .stats { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; } }
+  /* ---------- mobile friendliness ---------- */
+  html { -webkit-text-size-adjust: 100%; }
+  body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+  button, .chip, .card, nav.tabs button { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  input, select, textarea { font-size: 16px; min-height: 46px; } /* 16px stops iOS zoom on focus */
+  textarea { min-height: 70px; }
+  .btn { min-height: 46px; }
+  .iconbtn { min-width: 44px; min-height: 44px; font-size: 18px; }
+  .chip { min-height: 38px; }
+  .qty button { width: 44px; height: 44px; font-size: 22px; }
+  .card { cursor: pointer; }
+  .card:active { background: var(--panel2); }
+  .btn:active, .chip:active, .qty button:active { transform: scale(.97); }
+  .search-bar { position: sticky; top: var(--hdr, 67px); z-index: 5; background: var(--bg); padding: 8px 0 2px; margin-top: -8px; }
+  .fab { display: none; } .fab[hidden] { display: none !important; }
+  .scanbox .manual input { text-transform: none; }
+  #reader { aspect-ratio: 4 / 3; min-height: 0; }
+  dialog .dlg-actions { position: sticky; bottom: 0; background: var(--panel); margin: 4px -18px -18px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  @media (max-width: 600px) {
+    html, body { font-size: 16px; }
+    main { padding: 10px 12px calc(96px + env(safe-area-inset-bottom)); }
+    header { padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+    header h1 { font-size: 15px; } header h1 .logo { height: 40px; }
+    .stats { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .stat { padding: 8px 6px; text-align: center; border-radius: 12px; }
+    .stat b { font-size: 18px; } .stat span { font-size: 10.5px; line-height: 1.2; display: block; }
+    .toolbar #addBtn { display: none; }
+    .fab { display: grid; place-items: center; position: fixed; right: 16px; bottom: calc(78px + env(safe-area-inset-bottom)); z-index: 9;
+      width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--accent2); color: #fff; font-size: 30px; line-height: 1;
+      box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+    .card { grid-template-columns: 40px 1fr auto; gap: 10px; padding: 10px; }
+    .card .name { font-size: 15.5px; }
+    .result .row .btn { min-height: 56px; font-size: 17px; }
+    .modeRow .chip { font-size: 13px; padding: 6px 4px; }
+    #reader { border-radius: 12px; aspect-ratio: 3 / 4; max-height: 52vh; }
+    dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; }
+    dialog form { padding: calc(14px + env(safe-area-inset-top)) 16px 16px; min-height: 100%; align-content: start; }
+    dialog .dlg-actions { margin: 4px -16px -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+    .grid2 { grid-template-columns: 1fr 1fr; }
+    .toast { bottom: calc(150px + env(safe-area-inset-bottom)); }
+  }
+  @media (max-width: 360px) { .grid2 { grid-template-columns: 1fr; } header h1 span { display: none; } }
 </style>
 </head>
 <body>
@@ -122,11 +168,13 @@
       <div class="stat low"><b id="sLow">–</b><span>Low stock</span></div>
       <div class="stat"><b id="sOut">–</b><span>In use / out</span></div>
     </div>
-    <div class="toolbar">
-      <input id="search" type="search" placeholder="Search name, code, serial, location…" />
-      <button class="btn primary" id="addBtn">+ Add</button>
+    <div class="search-bar">
+      <div class="toolbar">
+        <input id="search" type="search" inputmode="search" enterkeyhint="search" placeholder="Search name, code, serial, location…" />
+        <button class="btn primary" id="addBtn">+ Add</button>
+      </div>
+      <div class="chips" id="catChips"></div>
     </div>
-    <div class="chips" id="catChips"></div>
     <div class="list" id="list"></div>
     <div class="row" style="margin-top:14px">
       <button class="btn" id="csvBtn">Export CSV</button>
@@ -147,7 +195,7 @@
       </div>
       <p class="hint">Hold the barcode flat and fill the red line. Works with box labels (part number or serial). A USB / Bluetooth handheld scanner works too — scan into the box below.</p>
       <form class="manual" id="manualForm">
-        <input id="manualCode" placeholder="Type or scan code…" autocomplete="off" />
+        <input id="manualCode" placeholder="Type or scan code…" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" />
         <button class="btn primary">Go</button>
       </form>
       <div id="scanResult"></div>
@@ -175,7 +223,7 @@
       <label>Status<select name="status" id="statusSelect"></select></label>
     </div>
     <label>Barcode
-      <div class="with-btn"><input name="code" placeholder="Leave blank to auto-generate" /><button type="button" class="btn" id="scanIntoField">Scan</button></div>
+      <div class="with-btn"><input name="code" placeholder="Leave blank to auto-generate" autocapitalize="characters" autocorrect="off" spellcheck="false" /><button type="button" class="btn" id="scanIntoField">Scan</button></div>
     </label>
     <div class="grid2">
       <label>Quantity<input name="quantity" type="number" min="0" value="1" inputmode="numeric" /></label>
@@ -183,10 +231,10 @@
     </div>
     <div class="grid2">
       <label>Location<input name="location" placeholder="Case A / Shelf 2" /></label>
-      <label>Serial number<input name="serialNumber" /></label>
+      <label>Serial number<input name="serialNumber" autocapitalize="characters" autocorrect="off" spellcheck="false" /></label>
     </div>
     <div class="grid2">
-      <label>Part number (PNO)<input name="partNumber" placeholder="e.g. DR4ACCBAT" /></label>
+      <label>Part number (PNO)<input name="partNumber" placeholder="e.g. DR4ACCBAT" autocapitalize="characters" autocorrect="off" spellcheck="false" /></label>
       <span></span>
     </div>
     <div class="grid2">
@@ -195,7 +243,7 @@
     </div>
     <label>Notes<textarea name="notes" rows="2"></textarea></label>
     <div id="qrPreview"></div>
-    <div class="row">
+    <div class="row dlg-actions">
       <button type="button" class="btn danger" id="delBtn" hidden>Delete</button>
       <button type="button" class="btn" id="labelBtn" hidden>Print label</button>
       <button value="cancel" class="btn" formnovalidate>Cancel</button>
@@ -210,7 +258,7 @@
     <label>API key<input name="apiKey" type="password" autocomplete="off" placeholder="From Vercel → Settings → Environment Variables → API_KEY" /></label>
     <label>Your name (recorded on scans)<input name="user" placeholder="e.g. Alex" /></label>
     <p class="hint" style="text-align:left">Power Apps: create a custom connector with <b>Import from URL</b> → <code id="swaggerUrl"></code></p>
-    <div class="row"><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></div>
+    <div class="row dlg-actions"><button value="cancel" class="btn">Cancel</button><button value="save" class="btn primary">Save</button></div>
   </form>
 </dialog>
 
@@ -221,6 +269,7 @@
   </form>
 </dialog>
 
+<button class="fab" id="fab" aria-label="Add item">+</button>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -468,6 +517,7 @@ async function handleCode(code) {
 }
 
 function showUnknown(code) {
+  setTimeout(revealResult, 0);
   $('#scanResult').innerHTML = `<div class="result"><h3>New code</h3><div style="color:var(--muted)">${esc(code)} isn't in the inventory yet.${/^1P/i.test(code) ? ' This is the <b>part number</b> barcode — scan the <b>serial</b> barcode instead to track each unit separately.' : ''}</div>
     <div class="row"><button class="btn primary" id="addScanned">Add as new item</button></div></div>`;
   $('#addScanned').onclick = () => {
@@ -478,7 +528,9 @@ function showUnknown(code) {
   };
 }
 
+function revealResult() { requestAnimationFrame(() => $('#scanResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' })); }
 function showResult(item, flash = '') {
+  setTimeout(revealResult, 0);
   const low = item.minQuantity > 0 && item.quantity <= item.minQuantity;
   $('#scanResult').innerHTML = `<div class="result">
     ${flash ? `<div style="color:var(--ok);font-weight:600;margin-bottom:6px">✓ ${flash}</div>` : ''}
@@ -551,7 +603,12 @@ document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('
   document.querySelectorAll('nav.tabs button').forEach((x) => x.classList.toggle('active', x === b));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + b.dataset.view));
   if (b.dataset.view !== 'scan') stopCam();
-  if (b.dataset.view === 'scan') setTimeout(() => $('#manualCode').focus(), 50);
+  $('#fab').hidden = b.dataset.view !== 'inventory';
+  if (b.dataset.view === 'scan') {
+    // On phones open the camera straight away; on desktops focus the box for handheld scanners.
+    if (matchMedia('(pointer: coarse)').matches) { if (!scanning) startCam(); }
+    else setTimeout(() => $('#manualCode').focus(), 50);
+  }
   if (b.dataset.view === 'activity') loadActivity();
 }));
 $('#catChips').addEventListener('click', (e) => { const c = e.target.closest('[data-cat]'); if (c) { filterCat = c.dataset.cat; render(); } });
@@ -559,9 +616,13 @@ $('#list').addEventListener('click', (e) => {
   const card = e.target.closest('.card'); if (!card) return;
   const adj = e.target.closest('[data-adj]');
   if (adj) return adjust(card.dataset.id, Number(adj.dataset.adj));
-  if (e.target.closest('[data-edit]') || e.target.closest('.cat-ico')) openItem(items.find((i) => i.id === card.dataset.id));
+  if (e.target.closest('.qty')) return;
+  openItem(items.find((i) => i.id === card.dataset.id));
 });
 $('#search').addEventListener('input', render);
+$('#fab').addEventListener('click', () => $('#addBtn').click());
+const setHdr = () => document.documentElement.style.setProperty('--hdr', $('header').offsetHeight + 'px');
+setHdr(); addEventListener('resize', setHdr);
 $('#addBtn').addEventListener('click', () => openItem(null, filterCat !== 'All' ? { category: filterCat } : {}));
 $('#csvBtn').addEventListener('click', exportCsv);
 $('#labelsBtn').addEventListener('click', () => printLabels(filterCat === 'All' ? items : items.filter((i) => i.category === filterCat)));
@@ -582,7 +643,7 @@ $('#settingsDlg').addEventListener('close', () => {
   const f = $('#settingsForm'); apiKey = f.apiKey.value.trim(); userName = f.user.value.trim();
   store.set('inv.apiKey', apiKey); store.set('inv.user', userName); loadItems();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) loadItems(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopCam(); else loadItems(); });
 
 loadItems();
 </script>
