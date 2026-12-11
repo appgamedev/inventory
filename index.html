@@ -173,8 +173,8 @@
     <div id="keyBanner" class="banner" hidden>Viewing only — enter the API key in ⚙︎ Settings to make changes.</div>
     <div class="stats">
       <div class="stat"><b id="sItems">–</b><span>Items</span></div>
-      <div class="stat"><b id="sUnits">–</b><span>Total units</span></div>
-      <div class="stat low"><b id="sLow">–</b><span>Low stock</span></div>
+      <div class="stat"><b id="sUnits">–</b><span>Available</span></div>
+      <div class="stat low"><b id="sLow">–</b><span>Not available</span></div>
       <div class="stat"><b id="sOut">–</b><span>In use / out</span></div>
     </div>
     <div class="search-bar">
@@ -195,8 +195,8 @@
   <section class="view" id="view-scan">
     <div class="modeRow" id="modeRow">
       <button class="chip active" data-mode="lookup">Look up</button>
-      <button class="chip" data-mode="out">Check out −1</button>
-      <button class="chip" data-mode="in">Check in +1</button>
+      <button class="chip" data-mode="out">Check out</button>
+      <button class="chip" data-mode="in">Check in</button>
     </div>
     <div class="scanbox">
       <div id="reader" class="cam"></div>
@@ -415,8 +415,8 @@ function render() {
     .map((c) => `<button class="chip ${c === filterCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}${c !== 'All' ? ` · ${counts[c] || 0}` : ''}</button>`).join('');
 
   $('#sItems').textContent = items.length;
-  $('#sUnits').textContent = items.reduce((a, i) => a + (i.quantity || 0), 0);
-  $('#sLow').textContent = items.filter((i) => i.minQuantity > 0 && i.quantity <= i.minQuantity).length;
+  $('#sUnits').textContent = items.filter((i) => i.status === 'Available').length;
+  $('#sLow').textContent = items.filter((i) => !['Available', 'In Use'].includes(i.status)).length;
   $('#sOut').textContent = items.filter((i) => i.status === 'In Use').length;
 
   let list = items.slice();
@@ -444,7 +444,7 @@ function render() {
           ${i.assignedTo ? `<span>👤 ${esc(i.assignedTo)}</span>` : ''}
         </div>
       </div>
-      <div class="qty"><button data-adj="-1" aria-label="Remove one">−</button><b>${i.quantity}</b><button data-adj="1" aria-label="Add one">+</button></div>
+      <div class="qty">${i.quantity > 1 ? `<b>×${i.quantity}</b>` : ''}</div>
     </div>`;
   }).join('');
 }
@@ -646,10 +646,10 @@ async function handleCode(code, scan) {
   lastScan = scan || classify([code]);
   $('#scanResult').innerHTML = `<div class="result">Looking up <b>${esc(code)}</b>…</div>`;
   try {
-    const body = mode === 'lookup' ? { code } : { code, action: mode, quantity: 1, by: userName };
+    const body = mode === 'lookup' ? { code } : { code, action: 'status', status: mode === 'out' ? 'In Use' : 'Available', by: userName };
     const { status, data } = await api('/scan', { method: 'POST', body });
     if (status === 404) return showUnknown(code);
-    showResult(data.item, mode !== 'lookup' ? (mode === 'in' ? 'Checked in +1' : 'Checked out −1') : '');
+    showResult(data.item, mode !== 'lookup' ? (mode === 'in' ? 'Checked in' : 'Checked out') : '');
     const idx = items.findIndex((i) => i.id === data.item.id); if (idx >= 0) items[idx] = data.item; render();
   } catch (e) { $('#scanResult').innerHTML = `<div class="result">${esc(e.message)}</div>`; }
 }
@@ -678,12 +678,12 @@ function showResult(item, flash = '') {
     <div style="display:flex;gap:12px;align-items:center">
       <div class="cat-ico">${ICONS[item.category] || ICONS.Other}</div>
       <div style="flex:1"><h3>${esc(item.name)}</h3><div class="meta" style="color:var(--muted);font-size:13px">${esc(item.category)} · ${esc(item.code)}${item.location ? ' · ' + esc(item.location) : ''}</div></div>
-      <div class="big">${item.quantity}</div>
+      ${item.quantity > 1 ? `<div class="big">×${item.quantity}</div>` : ''}
     </div>
     <div style="margin-top:6px"><span class="badge ${esc(item.status)}">${esc(item.status)}</span> ${low ? '<span class="badge lowtag">Low stock</span>' : ''}</div>
     <div class="row">
-      <button class="btn warn" data-act="out">Check out −1</button>
-      <button class="btn ok" data-act="in">Check in +1</button>
+      <button class="btn warn" data-act="out">Check out</button>
+      <button class="btn ok" data-act="in">Check in</button>
     </div>
     <div class="row">
       <select id="resStatus">${STATUSES.map((s) => `<option ${s === item.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
@@ -692,8 +692,8 @@ function showResult(item, flash = '') {
     <div class="row"><button class="btn primary" id="scanNext">Scan next</button></div>
   </div>`;
   $('#scanResult').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
-    const { data } = await api('/scan', { method: 'POST', body: { code: item.code, action: b.dataset.act, quantity: 1, by: userName } });
-    showResult(data.item, b.dataset.act === 'in' ? 'Checked in +1' : 'Checked out −1'); loadItems();
+    const { data } = await api('/scan', { method: 'POST', body: { code: item.code, action: 'status', status: b.dataset.act === 'out' ? 'In Use' : 'Available', by: userName } });
+    showResult(data.item, b.dataset.act === 'in' ? 'Checked in' : 'Checked out'); loadItems();
   });
   $('#resStatus').onchange = async (e) => {
     const { data } = await api('/scan', { method: 'POST', body: { code: item.code, action: 'status', status: e.target.value, by: userName } });
