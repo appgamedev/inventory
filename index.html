@@ -286,7 +286,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const CATS = ['Skydio Drone', 'Battery', 'Dual Charger', 'Propeller', 'Gimbal', 'NightSense', 'Spotlight', 'Speaker', 'Starlink Router Kit', 'Controller', 'Other'];
+const CATS = ['Skydio Drone', 'Battery', 'Dual Charger', 'Power Adapter', 'Propeller', 'Gimbal', 'NightSense', 'Spotlight', 'Speaker', 'Starlink Router Kit', 'Controller', 'Other'];
 const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
 const ICONS = {
   'Battery': '<svg viewBox="0 0 24 24" fill="none" stroke="#3fcf8e" stroke-width="1.8"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M10 2h4M12 8l-2 4h4l-2 4"/></svg>',
@@ -294,6 +294,7 @@ const ICONS = {
   'Propeller': '<svg viewBox="0 0 24 24" fill="none" stroke="#3fb6ff" stroke-width="1.8"><circle cx="12" cy="12" r="2"/><path d="M12 10C10 4 6 3 4 5s1 5 6 6M12 14c2 6 6 7 8 5s-1-5-6-6"/></svg>',
   'NightSense': '<svg viewBox="0 0 24 24" fill="none" stroke="#b18cff" stroke-width="1.8"><path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/><circle cx="15" cy="9" r="1"/></svg>',
   'Gimbal': '<svg viewBox="0 0 24 24" fill="none" stroke="#5ee0d0" stroke-width="1.8"><path d="M12 3v4M8 7h8v4"/><circle cx="12" cy="15" r="4"/><circle cx="12" cy="15" r="1.5"/></svg>',
+  'Power Adapter': '<svg viewBox="0 0 24 24" fill="none" stroke="#ffb86b" stroke-width="1.8"><rect x="5" y="8" width="14" height="10" rx="2"/><path d="M9 8V4M15 8V4M12 18v3M11 11l-1.5 2.5h3L11 16"/></svg>',
   'Spotlight': '<svg viewBox="0 0 24 24" fill="none" stroke="#ffe066" stroke-width="1.8"><path d="M4 9h7l6-4v14l-6-4H4z"/><path d="M20 9l2-1M20 15l2 1M20 12h2"/></svg>',
   'Speaker': '<svg viewBox="0 0 24 24" fill="none" stroke="#7fd1ff" stroke-width="1.8"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg>',
   'Starlink Router Kit': '<svg viewBox="0 0 24 24" fill="none" stroke="#9fb4ff" stroke-width="1.8"><path d="M4 10a8 8 0 0116 0z"/><path d="M12 10v7M8 21h8M12 17v4"/><path d="M17 3l2-1M19 6l2-.5"/></svg>',
@@ -360,8 +361,21 @@ function parseScan(raw) {
   const c = classify([raw]);
   return { code: c.primary, ...(c.serial ? { serialNumber: c.serial } : {}), ...(c.partNumber ? { partNumber: c.partNumber } : {}) };
 }
+// Known Skydio part numbers (from box labels) -> product name + category
+const SKYDIO_PNO = {
+  DR4ACCBAT: ['Skydio X10 Battery', 'Battery'],
+  DR4ACCPRP: ['Skydio X10 Propellers', 'Propeller'],
+  DR4ACCCHRG2: ['Skydio X10 Dual Charger', 'Dual Charger'],
+  DR4ACCWAD100NA: ['Skydio X10 100W Power Adapter', 'Power Adapter'],
+  DR4ACCWAD230NA: ['Skydio X10 230W Power Adapter', 'Power Adapter'],
+};
+const pnoName = (pn = '') => SKYDIO_PNO[pn.toUpperCase()]?.[0] || null;
 function guessCategory(pn = '') {
   const p = pn.toUpperCase();
+  if (SKYDIO_PNO[p]) return SKYDIO_PNO[p][1];
+  if (/WAD|ADAPT|PSU/.test(p)) return 'Power Adapter';
+  if (/CHRG/.test(p)) return 'Dual Charger';
+  if (/PRP/.test(p)) return 'Propeller';
   if (/BAT/.test(p)) return 'Battery';
   if (/CHG|CHARG/.test(p)) return 'Dual Charger';
   if (/PROP/.test(p)) return 'Propeller';
@@ -640,7 +654,7 @@ function showUnknown(code) {
     if (c.serial) preset.serialNumber = c.serial;
     if (c.partNumber) preset.partNumber = c.partNumber;
     const cat = guessCategory(c.partNumber || code);
-    openItem(null, { ...preset, ...(cat ? { category: cat, name: 'Skydio ' + cat } : {}) });
+    openItem(null, { ...preset, ...(cat ? { category: cat, name: pnoName(c.partNumber) || 'Skydio ' + cat } : {}) });
   };
 }
 
@@ -685,7 +699,7 @@ function fillForm(c) {
   if (c.serial) form.serialNumber.value = c.serial;
   if (c.partNumber) form.partNumber.value = c.partNumber;
   const cat = guessCategory(c.partNumber || '');
-  if (cat && !form.name.value) { form.category.value = cat; form.name.value = 'Skydio ' + cat; toggleCycles(); }
+  if (cat && !form.name.value) { form.category.value = cat; form.name.value = pnoName(c.partNumber) || 'Skydio ' + cat; toggleCycles(); }
 }
 $('#scanIntoField').addEventListener('click', async () => {
   const cd = $('#camDlg'); cd.showModal();

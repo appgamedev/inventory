@@ -42,4 +42,4 @@ All endpoints accept/return JSON and require the `x-api-key` header.
    - Gallery items: `DroneInventory.ListItems()`
    - Barcode scanner control `OnScan`: `Set(varItem, DroneInventory.Scan({code: BarcodeReader1.Value, action: "out", quantity: 1, by: User().FullName}).item)`
 
-Item categories: Skydio Drone, Battery, Dual Charger, Propeller, Gimbal, NightSense, Spotlight, Speaker, Starlink Router Kit, Controller, Other.
+Item categories: Skydio Drone, Battery, Dual Charger, Power Adapter, Propeller, Gimbal, NightSense, Spotlight, Speaker, Starlink Router Kit, Controller, Other.
