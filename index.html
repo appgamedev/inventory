@@ -228,6 +228,8 @@
 <dialog id="itemDlg">
   <form method="dialog" id="itemForm">
     <h2 id="itemTitle">Add item</h2>
+    <button type="button" class="btn primary" id="formPhotoBtn" style="min-height:52px">📷 Photo of serial label</button>
+    <p class="hint" id="formPhotoHint" style="text-align:left;margin:-4px 0 0">Fills in serial, part number, name and category from the label.</p>
     <label>Name<input name="name" required placeholder="e.g. Skydio Battery #1" /></label>
     <div class="grid2">
       <label>Category<select name="category" id="catSelect"></select></label>
@@ -255,6 +257,7 @@
       <button type="button" class="btn danger" id="delBtn" hidden>Delete</button>
       <button type="button" class="btn" id="labelBtn" hidden>Print label</button>
       <button value="cancel" class="btn" formnovalidate>Cancel</button>
+      <button value="savenext" class="btn" id="saveNextBtn">Save &amp; next</button>
       <button value="save" class="btn primary" id="saveBtn">Save</button>
     </div>
   </form>
@@ -287,7 +290,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const CATS = ['Skydio Drone', 'Battery', 'Dual Charger', 'Power Adapter', 'Propeller', 'Gimbal', 'NightSense', 'Spotlight', 'Speaker', 'Starlink Router Kit', 'Controller', 'Other'];
+const CATS = ['Spotlight', 'Speaker', 'Propeller', 'Power Adapter', 'Dual Charger', 'NightSense', 'Battery', 'Skydio Drone', 'Gimbal', 'Starlink Router Kit', 'Controller', 'Other'];
 const STATUSES = ['Available', 'In Use', 'Charging', 'Maintenance', 'Damaged', 'Retired'];
 const ICONS = {
   'Battery': '<svg viewBox="0 0 24 24" fill="none" stroke="#3fcf8e" stroke-width="1.8"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M10 2h4M12 8l-2 4h4l-2 4"/></svg>',
@@ -473,6 +476,7 @@ function openItem(item, preset = {}) {
   for (const el of form.elements) if (el.name && v[el.name] != null) el.value = v[el.name];
   $('#itemTitle').textContent = item ? 'Edit item' : 'Add item';
   $('#delBtn').hidden = !item; $('#labelBtn').hidden = !item;
+  $('#formPhotoBtn').hidden = $('#formPhotoHint').hidden = $('#saveNextBtn').hidden = !!item;
   $('#qrPreview').innerHTML = item ? `<div class="qrprev">${barcodeSvg(item.code, 44)}<div><b>${esc(item.name)}</b></div></div>` : '';
   toggleCycles();
   dlg.showModal();
@@ -481,7 +485,8 @@ function toggleCycles() { $('#cyclesLbl').style.display = form.category.value ==
 form.category.addEventListener('change', toggleCycles);
 
 dlg.addEventListener('close', async () => {
-  if (dlg.returnValue !== 'save') return;
+  const next = dlg.returnValue === 'savenext';
+  if (dlg.returnValue !== 'save' && !next) return;
   const body = Object.fromEntries(new FormData(form));
   body.by = userName;
   try {
@@ -490,6 +495,7 @@ dlg.addEventListener('close', async () => {
     toast(editing ? 'Saved' : 'Added ' + r.data.name);
     await loadItems();
     if (scanPending && !editing) { showResult(r.data); scanPending = null; }
+    if (next) { const cat = r.data.category; openItem(null, { category: cat }); setTimeout(() => $('#formPhotoBtn').click(), 150); }
   } catch (e) { toast(e.message); }
 });
 $('#delBtn').addEventListener('click', async () => {
@@ -712,6 +718,7 @@ $('#scanIntoField').addEventListener('click', async () => {
 });
 $('#camDlg').addEventListener('close', () => fieldCam?.stop());
 $('#fieldPhotoBtn').addEventListener('click', () => { photoTarget = 'field'; $('#photoInput').click(); });
+$('#formPhotoBtn').addEventListener('click', () => { photoTarget = 'form'; $('#photoInput').click(); });
 let photoTarget = 'main';
 $('#photoBtn').addEventListener('click', () => { photoTarget = 'main'; stopCam(); $('#photoInput').click(); });
 $('#photoInput').addEventListener('change', async (e) => {
@@ -720,7 +727,11 @@ $('#photoInput').addEventListener('change', async (e) => {
   try {
     const c = await decodePhoto(file);
     if (!c) return;
-    if (photoTarget === 'field') { fillForm(c); $('#camDlg').close(); }
+    if (photoTarget === 'form') {
+      const dup = items.find((i) => [i.code, i.serialNumber].includes(c.primary));
+      fillForm(c);
+      toast(dup ? `Already in inventory: ${dup.name}` : `Read ${c.primary}`);
+    } else if (photoTarget === 'field') { fillForm(c); $('#camDlg').close(); }
     else handleCode(c.primary, c);
   } catch (err) { toast(err.message); }
 });

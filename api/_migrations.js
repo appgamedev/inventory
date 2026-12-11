@@ -2,9 +2,15 @@
 // already been deployed: add a new one at the end instead.
 import { SEED_VERSION, SEED_ITEMS } from './_seed_labels_2026-12-11.js';
 import SHELF_A from './_data_shelf_2026-12-11a.js';
+import POWER_ADAPTERS from './_data_power_adapters_2026-12-11.js';
+import PROPELLERS from './_data_propellers_2026-12-11.js';
 
 export const MIGRATIONS = [
   { id: SEED_VERSION, mode: 'replace', label: 'Loaded items from box labels', items: SEED_ITEMS },
   { id: 'reset-2026-12-11', mode: 'replace', label: 'Inventory cleared to start over', items: [] },
   { id: 'shelf-2026-12-11a', mode: 'add', label: 'Spotlight, Speaker, Propellers, Power Adapters, Dual Chargers from shelf photos', items: SHELF_A },
+  // Start over: shelf photos are used only for the category list; items come from serial-label photos.
+  { id: 'reset-2026-12-11b', mode: 'replace', label: 'Inventory cleared - adding items from serial label photos', items: [] },
+  { id: 'labels-power-adapters-2026-12-11', mode: 'add', label: 'Power Adapters from serial label photos', items: POWER_ADAPTERS },
+  { id: 'labels-propellers-2026-12-11', mode: 'add', label: 'Propellers from serial label photos', items: PROPELLERS },
 ];
