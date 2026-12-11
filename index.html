@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#0d1117" />
-<title>Drone Inventory</title>
+<meta name="theme-color" content="#0f0d0b" />
+<title>AEP Ohio · Skydio Drone Inventory</title>
 <link rel="manifest" href="/manifest.json" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
   :root {
-    --bg: #0d1117; --panel: #151b23; --panel2: #1c2430; --line: #2a3442;
-    --text: #e6edf3; --muted: #8b98a8; --accent: #3fb6ff; --accent2: #1f8fd6;
+    --bg: #0f0d0b; --panel: #151b23; --panel2: #1c2430; --line: #2a3442;
+    --text: #e6edf3; --muted: #8b98a8; --accent: #ff7a4d; --accent2: #e8481c;
     --ok: #3fcf8e; --warn: #f5b74a; --bad: #ff6b6b; --radius: 14px;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   button, input, select, textarea { font: inherit; color: inherit; }
-  header { position: sticky; top: 0; z-index: 10; background: rgba(13,17,23,.92);
+  header { position: sticky; top: 0; z-index: 10; background: rgba(15,13,11,.94);
     backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
     padding: calc(10px + env(safe-area-inset-top)) 16px 10px; display: flex; align-items: center; gap: 12px; }
   header h1 { font-size: 17px; margin: 0; flex: 1; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; }
-  header h1 svg { width: 22px; height: 22px; }
+  header h1 .logo { height: 46px; width: auto; } header h1 span { border-left: 1px solid var(--line); padding-left: 10px; }
   .iconbtn { background: none; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; cursor: pointer; color: var(--muted); }
   main { max-width: 900px; margin: 0 auto; padding: 14px 14px 110px; }
   nav.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; display: flex;
@@ -107,7 +107,7 @@
 </head>
 <body>
 <header>
-  <h1><svg viewBox="0 0 24 24" fill="none" stroke="#3fb6ff" stroke-width="1.8"><circle cx="5" cy="5" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg>Drone Inventory</h1>
+  <h1><img src="/aep-ohio-logo.svg" alt="AEP Ohio" class="logo" /><span>Skydio Drone Inventory</span></h1>
   <button class="iconbtn" id="settingsBtn" title="Settings">⚙︎</button>
 </header>
 
@@ -167,7 +167,7 @@
 <dialog id="itemDlg">
   <form method="dialog" id="itemForm">
     <h2 id="itemTitle">Add item</h2>
-    <label>Name<input name="name" required placeholder="e.g. TB65 Intelligent Battery #1" /></label>
+    <label>Name<input name="name" required placeholder="e.g. Skydio Battery #1" /></label>
     <div class="grid2">
       <label>Category<select name="category" id="catSelect"></select></label>
       <label>Status<select name="status" id="statusSelect"></select></label>
@@ -233,11 +233,11 @@ const ICONS = {
 };
 const STARTER = [
   { name: 'Skydio Drone', category: 'Skydio Drone', minQuantity: 1 },
-  { name: 'Flight Battery', category: 'Battery', minQuantity: 4 },
-  { name: 'Dual Battery Charger', category: 'Dual Charger', minQuantity: 1 },
-  { name: 'Propeller Set', category: 'Propeller', minQuantity: 4 },
-  { name: 'Gimbal', category: 'Gimbal', minQuantity: 1 },
-  { name: 'NightSense Module', category: 'NightSense', minQuantity: 1 },
+  { name: 'Skydio Battery', category: 'Battery', minQuantity: 4 },
+  { name: 'Skydio Dual Charger', category: 'Dual Charger', minQuantity: 1 },
+  { name: 'Skydio Propeller Set', category: 'Propeller', minQuantity: 4 },
+  { name: 'Skydio Gimbal', category: 'Gimbal', minQuantity: 1 },
+  { name: 'Skydio NightSense', category: 'NightSense', minQuantity: 1 },
   { name: 'Starlink Router Kit', category: 'Starlink Router Kit', minQuantity: 1 },
 ];
 
@@ -302,7 +302,7 @@ function render() {
   list.sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
 
   if (!items.length) {
-    $('#list').innerHTML = `<div class="empty">No equipment yet.<br>Add items one by one, or start with the drone starter kit (Skydio drone, batteries, dual charger, propellers, gimbal, NightSense, Starlink router kit).<br><button class="btn primary" id="starterBtn">Add starter kit</button></div>`;
+    $('#list').innerHTML = `<div class="empty">No equipment yet.<br>Add items one by one, or start with the Skydio starter kit (drone, batteries, dual charger, propellers, gimbal, NightSense, plus a Starlink router kit).<br><button class="btn primary" id="starterBtn">Add starter kit</button></div>`;
     $('#starterBtn')?.addEventListener('click', addStarter);
     return;
   }
@@ -389,7 +389,7 @@ function printLabels(list) {
     .l{border:1px dashed #999;padding:3mm;display:flex;gap:3mm;align-items:center;break-inside:avoid}
     .l svg{width:22mm;height:22mm;flex:none} .l b{font-size:10pt;display:block} .l span{font:9pt monospace}
     @media print{.l{border-color:#ddd}}</style>
-    <div class="g">${list.map((i) => `<div class="l">${qrSvg(i.code)}<div><b>${esc(i.name)}</b><span>${esc(i.code)}</span></div></div>`).join('')}</div>
+    <div class="g">${list.map((i) => `<div class="l">${qrSvg(i.code)}<div><small style="font:700 7pt system-ui;color:#e8481c">AEP OHIO</small><b>${esc(i.name)}</b><span>${esc(i.code)}</span></div></div>`).join('')}</div>
     <script>setTimeout(()=>print(),300)<\/script>`);
   w.document.close();
 }

@@ -1,6 +1,6 @@
-# Drone Inventory
+# AEP Ohio · Skydio Drone Inventory
 
-Inventory tracker for drone equipment — Skydio drones, batteries, dual chargers, propellers, gimbals, NightSense modules and Starlink router kits — with a built-in barcode/QR scanner and a REST API ready for Microsoft Power Apps.
+Inventory tracker for AEP Ohio's Skydio drone equipment — drones, batteries, dual chargers, propellers, gimbals, NightSense modules and Starlink router kits — with a built-in barcode/QR scanner and a REST API ready for Microsoft Power Apps.
 
 ## Features
 - **Scanner**: phone/laptop camera (barcodes + QR) or any USB/Bluetooth handheld scanner. Modes: look up, check out −1, check in +1. Unknown codes can be added on the spot.

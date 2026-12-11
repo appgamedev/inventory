@@ -1,9 +1,9 @@
 {
-  "name": "Drone Inventory",
+  "name": "AEP Ohio Skydio Drone Inventory",
   "short_name": "Inventory",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0d1117",
-  "theme_color": "#0d1117",
+  "background_color": "#0f0d0b",
+  "theme_color": "#0f0d0b",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }
