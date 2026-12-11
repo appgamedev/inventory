@@ -16,7 +16,7 @@ Static `index.html` + Vercel serverless functions in `/api`. Data is stored as a
 | Name | Purpose |
 |---|---|
 | `BLOB_READ_WRITE_TOKEN` | Added automatically when the Blob store is connected to the project |
-| `API_KEY` | Required in the `x-api-key` header for every API call. Enter it once in the app under ⚙︎ Settings |
+| `API_KEY` | Required in the `x-api-key` header for changes (POST/PUT/PATCH/DELETE). Viewing (GET) is open. Enter it once in the app under ⚙︎ Settings |
 
 ## REST API
 All endpoints accept/return JSON and require the `x-api-key` header.

@@ -169,7 +169,7 @@
 
 <main>
   <section class="view active" id="view-inventory">
-    <div id="keyBanner" class="banner" hidden>Enter the API key in ⚙︎ Settings to load the inventory.</div>
+    <div id="keyBanner" class="banner" hidden>Viewing only — enter the API key in ⚙︎ Settings to make changes.</div>
     <div class="stats">
       <div class="stat"><b id="sItems">–</b><span>Items</span></div>
       <div class="stat"><b id="sUnits">–</b><span>Total units</span></div>
@@ -334,7 +334,7 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401) { $('#keyBanner').hidden = false; throw new Error('API key required — open Settings'); }
+  if (r.status === 401) { $('#keyBanner').hidden = false; throw new Error('Changes need the API key — open ⚙︎ Settings'); }
   if (!r.ok && r.status !== 404) throw new Error(data.error || 'Request failed');
   return { status: r.status, data };
 }

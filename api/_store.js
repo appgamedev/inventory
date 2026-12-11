@@ -166,6 +166,8 @@ export function guard(req, res) {
   }
   const expected = process.env.API_KEY;
   if (!expected) return true;
+  // Viewing is open; only changes (POST/PUT/PATCH/DELETE) need the key.
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
   const given = req.headers['x-api-key'] || req.query?.key || '';
   const a = Buffer.from(String(given));
   const b = Buffer.from(expected);
